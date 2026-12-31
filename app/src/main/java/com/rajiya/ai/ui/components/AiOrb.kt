@@ -6,7 +6,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Canvas; import androidx.compose.foundation.Image; import androidx.compose.foundation.shape.CircleShape; import androidx.compose.ui.graphics.graphicsLayer; import androidx.compose.ui.layout.ContentScale; import androidx.compose.ui.res.painterResource; import com.rajiya.ai.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,17 +96,7 @@ fun AiOrb(
                 style = Stroke(width = 3f)
             )
 
-            // Inner glowing core
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.9f), coreColor, BlueGlow.copy(alpha = 0.6f)),
-                    center = center,
-                    radius = baseR * 0.72f * dynamicScale
-                ),
-                radius = baseR * 0.72f * dynamicScale,
-                center = center
-            )
-        }
+        } Image(painter = painterResource(id = R.drawable.rajiya_avatar), contentDescription = "RAJIYA AI", contentScale = ContentScale.Crop, modifier = Modifier.size(118.dp).graphicsLayer { val sc = if (isSpeaking || isListening) pulse + micLevel * 0.08f else 1f; scaleX = sc; scaleY = sc }.clip(CircleShape))
     }
 }
 
