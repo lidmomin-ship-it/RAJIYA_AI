@@ -11,6 +11,8 @@ import java.util.concurrent.Executors
 
 class RajiyaAccessibilityService : AccessibilityService() {
 
+    data class NodeSnapshot(val id: Int, val summary: String, val node: AccessibilityNodeInfo)
+
     companion object {
         @Volatile
         var instance: RajiyaAccessibilityService? = null
@@ -25,19 +27,23 @@ class RajiyaAccessibilityService : AccessibilityService() {
         fun isEnabled(): Boolean = instance != null
     }
 
+    @Volatile
+    private var lastNodes: List<NodeSnapshot> = emptyList()
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        // On-demand reading only (no background scraping)
+        // On-demand reading only
     }
 
     override fun onInterrupt() {}
 
     override fun onDestroy() {
         instance = null
+        lastNodes = emptyList()
         super.onDestroy()
     }
 
@@ -52,6 +58,67 @@ class RajiyaAccessibilityService : AccessibilityService() {
         val items = mutableListOf<String>()
         collectText(root, items, 0)
         return items.distinct().take(60).joinToString(" | ")
+    }
+
+    fun snapshotInteractiveNodes(): String {
+        val root = rootInActiveWindow ?: return "NO_SCREEN"
+        if (isBlockedApp()) return "BLOCKED_SENSITIVE_APP"
+        val list = mutableListOf<NodeSnapshot>()
+        collectInteractive(root, list, 0)
+        lastNodes = list
+        return if (list.isEmpty()) "EMPTY_SCREEN"
+        else list.joinToString("\n") { "[${it.id}] ${it.summary}" }
+    }
+
+    private fun collectInteractive(
+        node: AccessibilityNodeInfo?,
+        out: MutableList<NodeSnapshot>,
+        depth: Int
+    ) {
+        if (node == null || depth > 14 || out.size >= 45) return
+        if (node.isPassword) return
+        val txt = node.text?.toString()?.trim().orEmpty()
+        val desc = node.contentDescription?.toString()?.trim().orEmpty()
+        val label = when {
+            txt.isNotBlank() -> txt.take(60)
+            desc.isNotBlank() -> desc.take(60)
+            else -> ""
+        }
+        val clickable = node.isClickable
+        val editable = node.isEditable
+        if (clickable || editable || (label.isNotBlank() && node.parent?.isClickable == true)) {
+            val tags = buildList {
+                if (clickable) add("click")
+                if (editable) add("input")
+                if (node.isScrollable) add("scroll")
+            }.joinToString(",")
+            if (label.isNotBlank() || editable) {
+                val id = out.size + 1
+                out.add(NodeSnapshot(id, "\"$label\" ($tags)", node))
+            }
+        }
+        for (i in 0 until node.childCount) {
+            collectInteractive(node.getChild(i), out, depth + 1)
+        }
+    }
+
+    fun clickNodeById(id: Int): Boolean {
+        if (isBlockedApp()) return false
+        val snap = lastNodes.firstOrNull { it.id == id } ?: return false
+        return clickNodeOrParent(snap.node)
+    }
+
+    fun typeNodeById(id: Int, text: String): Boolean {
+        if (isBlockedApp()) return false
+        val snap = lastNodes.firstOrNull { it.id == id } ?: return false
+        val node = snap.node
+        if (node.isPassword) return false
+        node.performAction(AccessibilityNodeInfo.ACTION_FOCUS)
+        node.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }
+        return node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
@@ -147,17 +214,5 @@ class RajiyaAccessibilityService : AccessibilityService() {
         } catch (_: Exception) {
             onDone(null)
         }
-    }
-
-    @Suppress("unused")
-    fun typeIntoFocused(text: String): Boolean {
-        val root = rootInActiveWindow ?: return false
-        if (isBlockedApp()) return false
-        val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (focused.isPassword) return false
-        val args = Bundle().apply {
-            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
-        }
-        return focused.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
     }
 }

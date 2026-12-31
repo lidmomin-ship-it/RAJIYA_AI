@@ -2,6 +2,8 @@ package com.rajiya.ai.ui
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rajiya.ai.agent.ActionExecutor
@@ -27,12 +29,18 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
     private val keyStore = SecureKeyStore(app)
     private val gemini = GeminiClient()
     private val executor = ActionExecutor(app)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private val _state = MutableStateFlow(RajiyaUiState())
     val state: StateFlow<RajiyaUiState> = _state.asStateFlow()
 
+    @Volatile private var continuousVoice = false
+
     private val voiceOut = VoiceOutputManager(app) { speaking ->
         _state.update { it.copy(isSpeaking = speaking) }
+        if (!speaking && continuousVoice && !_state.value.isThinking && !_state.value.isListening) {
+            scheduleNextListen(450L)
+        }
     }
 
     private val voiceIn = VoiceInputManager(
@@ -43,9 +51,14 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
             _state.update { it.copy(isListening = false, inputText = "") }
             submitUserMessage(text)
         },
-        onError = { msg ->
+        onError = { msg, retryable ->
             _state.update { it.copy(isListening = false) }
-            addMessage(Sender.SYSTEM, msg)
+            if (continuousVoice && retryable && !_state.value.isSpeaking && !_state.value.isThinking) {
+                scheduleNextListen(600L)
+            } else {
+                continuousVoice = false
+                addMessage(Sender.SYSTEM, msg)
+            }
         },
         onStopped = { _state.update { it.copy(isListening = false, micLevel = 0f) } }
     )
@@ -60,6 +73,15 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
                 connectionState = if (savedKey.isBlank()) ConnectionState.NotConfigured else ConnectionState.Connected
             )
         }
+    }
+
+    private fun scheduleNextListen(delayMs: Long) {
+        mainHandler.removeCallbacksAndMessages(null)
+        mainHandler.postDelayed({
+            if (continuousVoice && !_state.value.isListening && !_state.value.isSpeaking && !_state.value.isThinking) {
+                voiceIn.startListening(_state.value.voiceLanguage)
+            }
+        }, delayMs)
     }
 
     fun onInputChanged(text: String) {
@@ -96,23 +118,31 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleListening() {
-        if (_state.value.isListening) {
+        if (continuousVoice || _state.value.isListening) {
+            continuousVoice = false
+            mainHandler.removeCallbacksAndMessages(null)
             voiceIn.stop()
             _state.update { it.copy(isListening = false) }
         } else {
+            continuousVoice = true
             voiceOut.stop()
             voiceIn.startListening(_state.value.voiceLanguage)
         }
     }
 
     fun startListeningIfIdle() {
-        if (!_state.value.isListening) {
+        continuousVoice = true
+        if (!_state.value.isListening && !_state.value.isSpeaking) {
             voiceOut.stop()
             voiceIn.startListening(_state.value.voiceLanguage)
         }
     }
 
-    fun stopSpeaking() = voiceOut.stop()
+    fun stopSpeaking() {
+        continuousVoice = false
+        mainHandler.removeCallbacksAndMessages(null)
+        voiceOut.stop()
+    }
 
     fun toggleAutoSpeak() {
         _state.update { it.copy(autoSpeak = !it.autoSpeak) }
@@ -145,6 +175,14 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
         _state.update { it.copy(inputText = "") }
         addMessage(Sender.USER, text)
 
+        val low = text.lowercase()
+        if (low == "থামো" || low == "চুপ করো" || low == "stop" || low == "বন্ধ করো") {
+            continuousVoice = false
+            mainHandler.removeCallbacksAndMessages(null)
+            replyAndSpeak("ঠিক আছে, থেমে গেলাম।")
+            return
+        }
+
         if (handleAccessibilityCommand(text)) return
 
         val parsed = CommandParser.parse(text)
@@ -164,7 +202,10 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun handleAccessibilityCommand(text: String): Boolean {
         val low = text.lowercase()
-        val asksScreen = low.contains("স্ক্রিন") || low.contains("screen") || low.contains("কী দেখা")
+        val asksScreen = low.contains("স্ক্রিন") || low.contains("স্কিন") || low.contains("screen") ||
+            low.contains("কী দেখা") || low.contains("কি দেখা") || low.contains("কী আছে") ||
+            low.contains("কি আছে") || low.contains("পড়ে দাও") || low.contains("পড়ে দাও") ||
+            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখো")
         val asksBack = low == "ব্যাক" || low.contains("পিছনে যাও") || low == "back"
         val asksHome = low.contains("হোমে যাও") || low == "go home"
         val asksDown = low.contains("নিচে স্ক্রল") || low.contains("scroll down")
@@ -268,6 +309,7 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
     private fun replyAndSpeak(text: String) {
         addMessage(Sender.AI, text)
         if (_state.value.autoSpeak) voiceOut.speak(text, _state.value.apiKey)
+        else if (continuousVoice) scheduleNextListen(500L)
     }
 
     private fun addMessage(sender: Sender, text: String) {
@@ -275,6 +317,8 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        continuousVoice = false
+        mainHandler.removeCallbacksAndMessages(null)
         voiceIn.stop()
         voiceOut.shutdown()
         super.onCleared()

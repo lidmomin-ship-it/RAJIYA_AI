@@ -6,12 +6,15 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -22,6 +25,20 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import com.rajiya.ai.MainActivity
 import com.rajiya.ai.R
+import com.rajiya.ai.agent.ActionExecutor
+import com.rajiya.ai.agent.CommandParser
+import com.rajiya.ai.agent.ParsedCommand
+import com.rajiya.ai.agent.RajiyaAccessibilityService
+import com.rajiya.ai.agent.ScreenAgentEngine
+import com.rajiya.ai.data.GeminiClient
+import com.rajiya.ai.data.SecureKeyStore
+import com.rajiya.ai.voice.VoiceInputManager
+import com.rajiya.ai.voice.VoiceOutputManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 class FloatingOrbService : Service() {
@@ -38,9 +55,67 @@ class FloatingOrbService : Service() {
     }
 
     private var windowManager: WindowManager? = null
-    private var bubbleView: View? = null
+    private var bubbleView: FrameLayout? = null
+    private var ringDrawable: GradientDrawable? = null
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private lateinit var keyStore: SecureKeyStore
+    private lateinit var gemini: GeminiClient
+    private lateinit var screenAgent: ScreenAgentEngine
+    private lateinit var executor: ActionExecutor
+    private lateinit var voiceOut: VoiceOutputManager
+    private lateinit var voiceIn: VoiceInputManager
+
+    @Volatile private var continuousMode = false
+    @Volatile private var isListening = false
+    @Volatile private var isSpeaking = false
+    @Volatile private var isThinking = false
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        keyStore = SecureKeyStore(this)
+        gemini = GeminiClient()
+        screenAgent = ScreenAgentEngine(gemini)
+        executor = ActionExecutor(this)
+
+        voiceOut = VoiceOutputManager(this) { speaking ->
+            isSpeaking = speaking
+            updateBubbleColor()
+            if (!speaking && continuousMode && !isThinking && !isListening) {
+                scheduleNextListen(450L)
+            }
+        }
+
+        voiceIn = VoiceInputManager(
+            context = this,
+            onReady = {
+                isListening = true
+                updateBubbleColor()
+            },
+            onLevelChanged = {},
+            onResult = { text ->
+                isListening = false
+                handleBubbleVoiceInput(text)
+            },
+            onError = { _, retryable ->
+                isListening = false
+                updateBubbleColor()
+                if (continuousMode && retryable && !isSpeaking && !isThinking) {
+                    scheduleNextListen(600L)
+                } else if (!retryable) {
+                    continuousMode = false
+                    updateBubbleColor()
+                }
+            },
+            onStopped = {
+                isListening = false
+                updateBubbleColor()
+            }
+        )
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
@@ -51,10 +126,181 @@ class FloatingOrbService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground(NOTIF_ID, buildNotification())
+        val notif = buildNotification()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIF_ID,
+                notif,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            )
+        } else {
+            startForeground(NOTIF_ID, notif)
+        }
         if (bubbleView == null) showBubble()
         isRunning = true
         return START_STICKY
+    }
+
+    private fun updateBubbleColor() {
+        mainHandler.post {
+            val hex = when {
+                isListening -> "#FF4D6A" // Red while listening
+                isThinking -> "#4D8BFF"  // Blue while thinking/reading screen
+                isSpeaking -> "#4FFFC8"  // Mint while speaking
+                continuousMode -> "#00E5FF"
+                else -> "#00B8D4"        // Calm cyan when idle
+            }
+            ringDrawable?.setColor(Color.parseColor(hex))
+        }
+    }
+
+    private fun scheduleNextListen(delayMs: Long) {
+        mainHandler.removeCallbacksAndMessages(null)
+        mainHandler.postDelayed({
+            if (continuousMode && !isListening && !isSpeaking && !isThinking) {
+                voiceIn.startListening("bn-BD")
+            }
+        }, delayMs)
+    }
+
+    private fun toggleBubbleVoice() {
+        if (continuousMode || isListening || isSpeaking) {
+            // Stop continuous voice cleanly
+            continuousMode = false
+            isThinking = false
+            mainHandler.removeCallbacksAndMessages(null)
+            voiceIn.stop()
+            voiceOut.stop()
+            updateBubbleColor()
+        } else {
+            // Start continuous voice RIGHT HERE without opening MainActivity!
+            continuousMode = true
+            updateBubbleColor()
+            voiceOut.stop()
+            voiceIn.startListening("bn-BD")
+        }
+    }
+
+    private fun speakFromBubble(text: String) {
+        val key = keyStore.getApiKey()
+        voiceOut.speak(text, key)
+    }
+
+    private fun handleBubbleVoiceInput(text: String) {
+        val low = text.lowercase().trim()
+        if (low == "থামো" || low == "চুপ করো" || low == "stop" || low == "বন্ধ করো") {
+            continuousMode = false
+            updateBubbleColor()
+            speakFromBubble("ঠিক আছে, থেমে গেলাম।")
+            return
+        }
+
+        // Screen-reading & Accessibility commands (reads the actual app BEHIND the bubble!)
+        val asksScreen = low.contains("স্ক্রিন") || low.contains("স্কিন") || low.contains("screen") ||
+            low.contains("কী দেখা") || low.contains("কি দেখা") || low.contains("কী আছে") ||
+            low.contains("কি আছে") || low.contains("পড়ে দাও") || low.contains("পড়ে দাও") ||
+            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখো")
+        val asksBack = low == "ব্যাক" || low.contains("পিছনে যাও") || low == "back"
+        val asksHome = low.contains("হোমে যাও") || low == "go home"
+        val asksDown = low.contains("নিচে স্ক্রল") || low.contains("scroll down")
+        val asksUp = low.contains("উপরে স্ক্রল") || low.contains("scroll up")
+        val asksClick = low.startsWith("ক্লিক ") || low.startsWith("ট্যাপ ") || low.startsWith("click ")
+
+        if (asksScreen || asksBack || asksHome || asksDown || asksUp || asksClick) {
+            val acc = RajiyaAccessibilityService.instance
+            if (acc == null) {
+                speakFromBubble("আগে সেটিংসে গিয়ে রাজিয়া এআই স্ক্রিন অ্যাসিস্ট্যান্ট চালু করে দাও।")
+                return
+            }
+            if (acc.isBlockedApp()) {
+                speakFromBubble("নিরাপত্তার জন্য ব্যাংকিং, পেমেন্ট বা পাসওয়ার্ড স্ক্রিনে আমি কাজ করি না।")
+                return
+            }
+            when {
+                asksBack -> { acc.goBack(); speakFromBubble("পিছনে যাচ্ছি।"); return }
+                asksHome -> { acc.goHome(); speakFromBubble("হোম স্ক্রিনে যাচ্ছি।"); return }
+                asksDown -> { acc.scrollForward(); speakFromBubble("নিচে স্ক্রল করছি।"); return }
+                asksUp -> { acc.scrollBackward(); speakFromBubble("উপরে স্ক্রল করছি।"); return }
+                asksClick -> {
+                    val target = text.substringAfter(" ").trim()
+                    val ok = acc.clickByText(target)
+                    speakFromBubble(if (ok) "$target-এ ট্যাপ করেছি।" else "$target বাটনটি পাইনি।")
+                    return
+                }
+                asksScreen -> {
+                    isThinking = true
+                    updateBubbleColor()
+                    val screenText = acc.readVisibleScreenText()
+                    val key = keyStore.getApiKey()
+                    val model = keyStore.getModel()
+                    acc.captureScreenshot { bmp ->
+                        serviceScope.launch {
+                            val res = if (bmp != null) {
+                                gemini.sendImageMessage(
+                                    key, model, bmp,
+                                    "এই ফোনের স্ক্রিনশটে কী আছে সহজ বাংলায় ২টি ছোট বাক্যে বলো। প্রশ্ন: $text"
+                                )
+                            } else {
+                                gemini.sendMessage(
+                                    key, model, emptyList(),
+                                    "স্ক্রিনের লেখা: $screenText\nপ্রশ্ন: $text (সহজ বাংলায় ২ বাক্যে বলো)"
+                                )
+                            }
+                            isThinking = false
+                            updateBubbleColor()
+                            res.fold(
+                                onSuccess = { speakFromBubble(it) },
+                                onFailure = { speakFromBubble("স্ক্রিনটা এখন পড়তে পারিনি, আবার চেষ্টা করো।") }
+                            )
+                        }
+                    }
+                    return
+                }
+            }
+        }
+
+        // Local Android intent commands (open app, alarm, YouTube, etc.)
+        val parsed = CommandParser.parse(text)
+        if (parsed !is ParsedCommand.AskGemini) {
+            when (val res = executor.execute(parsed)) {
+                is ActionExecutor.ExecResult.Done -> speakFromBubble(res.replyBn)
+                is ActionExecutor.ExecResult.Unsupported -> speakFromBubble(res.replyBn)
+                is ActionExecutor.ExecResult.NeedsConfirmation -> {
+                    speakFromBubble("এই কাজের জন্য মূল অ্যাপ খুলে নিশ্চিত করো।")
+                }
+            }
+            return
+        }
+
+        // Multi-step AI Accessibility Agent (tap/type/scroll/play/search inside any non-sensitive app!)
+        if (screenAgent.isActionRequest(text)) {
+            val key = keyStore.getApiKey()
+            val model = keyStore.getModel()
+            isThinking = true
+            updateBubbleColor()
+            serviceScope.launch {
+                val reply = screenAgent.runGoal(key, model, text, maxSteps = 5)
+                isThinking = false
+                updateBubbleColor()
+                speakFromBubble(reply)
+            }
+            return
+        }
+
+        // Normal Gemini conversation right over the current app!
+        val key = keyStore.getApiKey()
+        val model = keyStore.getModel()
+        isThinking = true
+        updateBubbleColor()
+        serviceScope.launch {
+            val res = gemini.sendMessage(key, model, emptyList(), text)
+            isThinking = false
+            updateBubbleColor()
+            res.fold(
+                onSuccess = { speakFromBubble(it) },
+                onFailure = { speakFromBubble(it.message ?: "উত্তর আনতে সমস্যা হয়েছে।") }
+            )
+        }
     }
 
     private fun buildNotification(): Notification {
@@ -70,7 +316,7 @@ class FloatingOrbService : Service() {
         val openIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java).putExtra(EXTRA_START_VOICE, true),
+            Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val stopIntent = PendingIntent.getService(
@@ -86,8 +332,8 @@ class FloatingOrbService : Service() {
             Notification.Builder(this)
         }
         return builder
-            .setContentTitle("RAJIYA AI চালু আছে")
-            .setContentText("ভাসমান ছবিতে ট্যাপ করলে কথা শুনবে")
+            .setContentTitle("RAJIYA AI ভাসমান বাবল চালু")
+            .setContentText("গোল ছবিতে ট্যাপ করলে অ্যাপ না খুলেই কথা শুনবে")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentIntent(openIntent)
             .addAction(Notification.Action.Builder(null, "বন্ধ করো", stopIntent).build())
@@ -97,14 +343,17 @@ class FloatingOrbService : Service() {
 
     private fun showBubble() {
         val density = resources.displayMetrics.density
-        val sizePx = (64 * density).toInt()
-        val padPx = (3 * density).toInt()
+        val sizePx = (66 * density).toInt()
+        val padPx = (4 * density).toInt()
+
+        val ring = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.parseColor("#00B8D4"))
+        }
+        ringDrawable = ring
 
         val container = FrameLayout(this).apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#00E5FF"))
-            }
+            background = ring
             setPadding(padPx, padPx, padPx, padPx)
             elevation = 10 * density
         }
@@ -170,11 +419,8 @@ class FloatingOrbService : Service() {
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
-                        val open = Intent(this, MainActivity::class.java).apply {
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            putExtra(EXTRA_START_VOICE, true)
-                        }
-                        startActivity(open)
+                        // Stay right on top of the current app & listen continuously!
+                        toggleBubbleVoice()
                     }
                     true
                 }
@@ -189,6 +435,11 @@ class FloatingOrbService : Service() {
 
     override fun onDestroy() {
         isRunning = false
+        continuousMode = false
+        mainHandler.removeCallbacksAndMessages(null)
+        voiceIn.stop()
+        voiceOut.shutdown()
+        serviceScope.cancel()
         bubbleView?.let {
             try {
                 windowManager?.removeView(it)
