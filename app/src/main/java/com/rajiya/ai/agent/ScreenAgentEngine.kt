@@ -10,7 +10,7 @@ class ScreenAgentEngine(private val gemini: GeminiClient) {
         val low = text.lowercase()
         val keywords = listOf(
             "চাপ দাও", "চাপো", "ক্লিক", "ট্যাপ", "click", "tap", "press",
-            "লিখে দাও", "লেখো", "টাইপ", "type", "সার্চ", "search",
+            "লিখে দাও", "লিখে", "লিখ", "লেখো", "টাইপ", "type", "পাঠাও", "পাঠিয়ে", "পাঠিয়ে", "মেসেজ দাও", "মেসেজ করো", "সেন্ড", "send", "কল দাও", "কল দেও", "কল করো", "ফোন দাও", "ফোন দেও", "ফোন করো", "ডায়াল", "সার্চ", "search",
             "স্ক্রল", "scroll", "চালাও", "play", "বন্ধ করো", "খুলে দাও"
         )
         return keywords.any { low.contains(it) }

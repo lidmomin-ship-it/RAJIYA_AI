@@ -206,7 +206,7 @@ class FloatingOrbService : Service() {
         val asksUp = low.contains("উপরে স্ক্রল") || low.contains("scroll up")
         val asksClick = low.startsWith("ক্লিক ") || low.startsWith("ট্যাপ ") || low.startsWith("click ")
 
-        if (asksScreen || asksBack || asksHome || asksDown || asksUp || asksClick) {
+        if (!screenAgent.isActionRequest(text) && (asksScreen || asksBack || asksHome || asksDown || asksUp || asksClick)) {
             val acc = RajiyaAccessibilityService.instance
             if (acc == null) {
                 speakFromBubble("আগে সেটিংসে গিয়ে রাজিয়া এআই স্ক্রিন অ্যাসিস্ট্যান্ট চালু করে দাও।")
