@@ -267,7 +267,7 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun replyAndSpeak(text: String) {
         addMessage(Sender.AI, text)
-        if (_state.value.autoSpeak) voiceOut.speak(text)
+        if (_state.value.autoSpeak) voiceOut.speak(text, _state.value.apiKey)
     }
 
     private fun addMessage(sender: Sender, text: String) {
