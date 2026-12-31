@@ -89,7 +89,7 @@ object CommandParser {
 
     private fun extractTime(text: String): Pair<Int, Int> {
         val ascii = banglaToAsciiDigits(text)
-        val numMatch = Regex("(\d{1,2})(?::(\d{2}))?").find(ascii)
+        val numMatch = Regex("([0-9]{1,2})(?::([0-9]{2}))?").find(ascii)
         var hour = numMatch?.groupValues?.get(1)?.toIntOrNull()
         val minute = numMatch?.groupValues?.get(2)?.toIntOrNull() ?: 0
 
