@@ -106,7 +106,7 @@ class VoiceOutputManager(
                     .post(bodyStr.toRequestBody(jsonType))
                     .build()
                 http.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) continue
+                    if (!resp.isSuccessful) return@use
                     val raw = resp.body?.string().orEmpty()
                     val root = JSONObject(raw)
                     val b64 = root.optJSONArray("candidates")
