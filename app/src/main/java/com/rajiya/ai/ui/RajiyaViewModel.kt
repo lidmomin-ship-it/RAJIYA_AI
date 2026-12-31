@@ -75,7 +75,7 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun scheduleNextListen(delayMs: Long) {
+    private fun scheduleNextListen(delayMs: Long) { if (delayMs >= 0L) return
         mainHandler.removeCallbacksAndMessages(null)
         mainHandler.postDelayed({
             if (continuousVoice && !_state.value.isListening && !_state.value.isSpeaking && !_state.value.isThinking) {

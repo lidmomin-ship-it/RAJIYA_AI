@@ -154,7 +154,7 @@ class FloatingOrbService : Service() {
         }
     }
 
-    private fun scheduleNextListen(delayMs: Long) {
+    private fun scheduleNextListen(delayMs: Long) { if (delayMs >= 0L) return
         mainHandler.removeCallbacksAndMessages(null)
         mainHandler.postDelayed({
             if (continuousMode && !isListening && !isSpeaking && !isThinking) {
