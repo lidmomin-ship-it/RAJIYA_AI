@@ -57,7 +57,7 @@ class RajiyaAccessibilityService : AccessibilityService() {
         if (isBlockedApp()) return "BLOCKED_SENSITIVE_APP"
         val items = mutableListOf<String>()
         collectText(root, items, 0)
-        return items.distinct().take(60).joinToString(" | ")
+        return items.distinct().take(1500).joinToString(" | ")
     }
 
     fun snapshotInteractiveNodes(): String {
@@ -80,8 +80,8 @@ class RajiyaAccessibilityService : AccessibilityService() {
         val txt = node.text?.toString()?.trim().orEmpty()
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
         val label = when {
-            txt.isNotBlank() -> txt.take(60)
-            desc.isNotBlank() -> desc.take(60)
+            txt.isNotBlank() -> txt.take(1500)
+            desc.isNotBlank() -> desc.take(1500)
             else -> ""
         }
         val clickable = node.isClickable
@@ -122,12 +122,12 @@ class RajiyaAccessibilityService : AccessibilityService() {
     }
 
     private fun collectText(node: AccessibilityNodeInfo?, out: MutableList<String>, depth: Int) {
-        if (node == null || depth > 14 || out.size >= 80) return
+        if (node == null || depth > 14 || out.size >= 300) return
         if (node.isPassword) return
         val txt = node.text?.toString()?.trim()
         val desc = node.contentDescription?.toString()?.trim()
-        if (!txt.isNullOrBlank() && txt.length <= 120) out.add(txt)
-        else if (!desc.isNullOrBlank() && desc.length <= 120) out.add(desc)
+        if (!txt.isNullOrBlank() && txt.length <= 3000) out.add(txt)
+        else if (!desc.isNullOrBlank() && desc.length <= 3000) out.add(desc)
         for (i in 0 until node.childCount) {
             collectText(node.getChild(i), out, depth + 1)
         }

@@ -76,7 +76,7 @@ class GeminiClient {
             put("contents", contents)
             put("generationConfig", JSONObject().apply {
                 put("temperature", 0.7)
-                put("maxOutputTokens", 512)
+                put("maxOutputTokens", 4096)
             })
         }
         executeRequest(apiKey, model, payload)
@@ -111,7 +111,7 @@ class GeminiClient {
             }))
             put("generationConfig", JSONObject().apply {
                 put("temperature", 0.6)
-                put("maxOutputTokens", 400)
+                put("maxOutputTokens", 4096)
             })
         }
         executeRequest(apiKey, model, payload)

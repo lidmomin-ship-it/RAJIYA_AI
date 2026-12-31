@@ -205,7 +205,7 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
         val asksScreen = low.contains("স্ক্রিন") || low.contains("স্কিন") || low.contains("screen") ||
             low.contains("কী দেখা") || low.contains("কি দেখা") || low.contains("কী আছে") ||
             low.contains("কি আছে") || low.contains("পড়ে দাও") || low.contains("পড়ে দাও") ||
-            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখো")
+            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখ") || low.contains("ডিসপ্লে") || low.contains("display") || low.contains("পড়") || low.contains("পড়") || low.contains("লেখা") || low.contains("মেসেজ") || low.contains("সামনে") || low.contains("ভুল") || low.contains("সাজেশন") || low.contains("টিপস") || low.contains("পরামর্শ") || low.contains("চেক") || low.contains("থাম্বনেইল") || low.contains("টাইটেল") || low.contains("চ্যানেল")
         val asksBack = low == "ব্যাক" || low.contains("পিছনে যাও") || low == "back"
         val asksHome = low.contains("হোমে যাও") || low == "go home"
         val asksDown = low.contains("নিচে স্ক্রল") || low.contains("scroll down")
@@ -244,14 +244,14 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
                                 _state.value.apiKey,
                                 _state.value.selectedModel,
                                 bmp,
-                                "এই ফোনের স্ক্রিনশটে কী আছে সংক্ষেপে বাংলায় ২টি বাক্যে বলো। ব্যবহারকারীর প্রশ্ন: $text"
+                                "এই ফোনের স্ক্রিনশটে কী আছে সম্পূর্ণ স্পষ্ট বাংলায় পড়ে শোনাও ও কোনো ভুল থাকলে তার সাজেশন দাও, কোনো লাইন বাদ দেবে না। ব্যবহারকারীর প্রশ্ন: $text"
                             )
                         } else {
                             gemini.sendMessage(
                                 _state.value.apiKey,
                                 _state.value.selectedModel,
                                 emptyList(),
-                                "স্ক্রিনের লেখা: $screenText\nপ্রশ্ন: $text (সংক্ষেপে বাংলায় উত্তর দাও)"
+                                "স্ক্রিনের লেখা: $screenText\nপ্রশ্ন: $text (কোনো লাইন বাদ না দিয়ে সম্পূর্ণ লেখা স্পষ্ট বাংলায় পড়ে শোনাও এবং প্রয়োজন হলে সাজেশন দাও)"
                             )
                         }
                         _state.update { it.copy(isThinking = false) }

@@ -199,7 +199,7 @@ class FloatingOrbService : Service() {
         val asksScreen = low.contains("স্ক্রিন") || low.contains("স্কিন") || low.contains("screen") ||
             low.contains("কী দেখা") || low.contains("কি দেখা") || low.contains("কী আছে") ||
             low.contains("কি আছে") || low.contains("পড়ে দাও") || low.contains("পড়ে দাও") ||
-            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখো")
+            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখ") || low.contains("ডিসপ্লে") || low.contains("display") || low.contains("পড়") || low.contains("পড়") || low.contains("লেখা") || low.contains("মেসেজ") || low.contains("সামনে") || low.contains("ভুল") || low.contains("সাজেশন") || low.contains("টিপস") || low.contains("পরামর্শ") || low.contains("চেক") || low.contains("থাম্বনেইল") || low.contains("টাইটেল") || low.contains("চ্যানেল")
         val asksBack = low == "ব্যাক" || low.contains("পিছনে যাও") || low == "back"
         val asksHome = low.contains("হোমে যাও") || low == "go home"
         val asksDown = low.contains("নিচে স্ক্রল") || low.contains("scroll down")
@@ -238,12 +238,12 @@ class FloatingOrbService : Service() {
                             val res = if (bmp != null) {
                                 gemini.sendImageMessage(
                                     key, model, bmp,
-                                    "এই ফোনের স্ক্রিনশটে কী আছে সহজ বাংলায় ২টি ছোট বাক্যে বলো। প্রশ্ন: $text"
+                                    "এই ফোনের স্ক্রিনশটে কী আছে সম্পূর্ণ স্পষ্ট বাংলায় পড়ে শোনাও ও কোনো ভুল থাকলে তার সাজেশন দাও, কোনো লাইন বাদ দেবে না। প্রশ্ন: $text"
                                 )
                             } else {
                                 gemini.sendMessage(
                                     key, model, emptyList(),
-                                    "স্ক্রিনের লেখা: $screenText\nপ্রশ্ন: $text (সহজ বাংলায় ২ বাক্যে বলো)"
+                                    "স্ক্রিনের লেখা: $screenText\nপ্রশ্ন: $text (কোনো লাইন বাদ না দিয়ে সম্পূর্ণ লেখা স্পষ্ট বাংলায় পড়ে শোনাও এবং প্রয়োজন হলে সাজেশন দাও)"
                                 )
                             }
                             isThinking = false
@@ -279,7 +279,7 @@ class FloatingOrbService : Service() {
             isThinking = true
             updateBubbleColor()
             serviceScope.launch {
-                val reply = screenAgent.runGoal(key, model, text, maxSteps = 5)
+                val reply = screenAgent.runGoal(key, model, text, maxSteps = 12)
                 isThinking = false
                 updateBubbleColor()
                 speakFromBubble(reply)

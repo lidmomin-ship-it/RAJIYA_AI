@@ -20,7 +20,7 @@ class ScreenAgentEngine(private val gemini: GeminiClient) {
         apiKey: String,
         model: String,
         userGoal: String,
-        maxSteps: Int = 5
+        maxSteps: Int = 12
     ): String {
         val acc = RajiyaAccessibilityService.instance
             ?: return "আগে সেটিংসে গিয়ে রাজিয়া এআই স্ক্রিন অ্যাসিস্ট্যান্ট চালু করো।"
