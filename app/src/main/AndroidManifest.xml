@@ -32,6 +32,8 @@
     <application
         android:name=".RajiyaApp"
         android:allowBackup="false"
+        android:icon="@drawable/rajiya_avatar"
+        android:roundIcon="@drawable/rajiya_avatar"
         android:label="@string/app_name"
         android:supportsRtl="true"
         android:theme="@style/Theme.RajiyaAI">
