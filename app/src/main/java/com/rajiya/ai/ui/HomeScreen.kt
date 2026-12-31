@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize; import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -19,6 +21,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Send
@@ -59,6 +62,7 @@ fun HomeScreen(
     state: RajiyaUiState,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onCameraClick: () -> Unit,
     onMicClick: () -> Unit,
     onStopSpeak: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -87,7 +91,9 @@ fun HomeScreen(
 
     Column(
         modifier = Modifier
-            .fillMaxSize().systemBarsPadding()
+            .fillMaxSize()
+            .systemBarsPadding()
+            .imePadding()
             .background(DeepSpace)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally
@@ -98,16 +104,16 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .clip(CircleShape)
-                        .background(statusColor)
-                )
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text("RAJIYA AI", color = SoftText, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Column {
+                Text("RAJIYA AI", color = SoftText, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusColor)
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(statusText, color = MutedText, fontSize = 12.sp)
                 }
             }
@@ -121,7 +127,7 @@ fun HomeScreen(
             }
         }
 
-        // Animated Central AI Orb + Waveform
+        // Animated Avatar Orb + Waveform
         AiOrb(
             isListening = state.isListening,
             isSpeaking = state.isSpeaking,
@@ -129,13 +135,13 @@ fun HomeScreen(
             micLevel = state.micLevel
         )
         VoiceWaveform(
-            active = state.isListening || state.isSpeaking || state.isThinking,
+            active = state.isListening || state.isSpeaking,
             micLevel = state.micLevel
         )
 
         Spacer(Modifier.height(10.dp))
 
-        // Chat History
+        // Chat Messages
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -145,6 +151,11 @@ fun HomeScreen(
         ) {
             items(state.messages, key = { it.id }) { msg ->
                 val isUser = msg.sender == Sender.USER
+                val bg = when (msg.sender) {
+                    Sender.USER -> BlueGlow.copy(alpha = 0.28f)
+                    Sender.AI -> CardNavy
+                    Sender.SYSTEM -> ErrorRed.copy(alpha = 0.16f)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start
@@ -152,21 +163,15 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(16.dp))
-                            .background(
-                                when (msg.sender) {
-                                    Sender.USER -> BlueGlow.copy(alpha = 0.28f)
-                                    Sender.SYSTEM -> ErrorRed.copy(alpha = 0.16f)
-                                    Sender.AI -> CardNavy
-                                }
-                            )
+                            .background(bg)
                             .border(
                                 width = 1.dp,
-                                color = if (isUser) CyanGlow.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.08f),
+                                color = if (isUser) CyanGlow.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.08f),
                                 shape = RoundedCornerShape(16.dp)
                             )
-                            .padding(horizontal = 13.dp, vertical = 9.dp)
+                            .padding(horizontal = 12.dp, vertical = 9.dp)
                     ) {
-                        Text(msg.text, color = SoftText, fontSize = 14.sp, lineHeight = 20.sp)
+                        Text(msg.text, color = SoftText, fontSize = 15.sp, lineHeight = 21.sp)
                     }
                 }
             }
@@ -174,16 +179,16 @@ fun HomeScreen(
 
         Spacer(Modifier.height(10.dp))
 
-        // Bottom Input Bar + Mic Button
+        // Bottom Input Bar + Camera + Mic + Send
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedTextField(
                 value = state.inputText,
                 onValueChange = onInputChange,
-                placeholder = { Text("বাংলায় বলো বা লেখো...", color = MutedText, fontSize = 14.sp) },
+                placeholder = { Text("বাংলায় বলো বা লেখো...", color = MutedText, fontSize = 13.sp) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 shape = RoundedCornerShape(24.dp),
@@ -197,9 +202,19 @@ fun HomeScreen(
                 )
             )
             IconButton(
+                onClick = onCameraClick,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(CardNavy)
+                    .border(1.dp, CyanGlow.copy(alpha = 0.4f), CircleShape)
+            ) {
+                Icon(Icons.Default.CameraAlt, contentDescription = "Camera", tint = CyanGlow)
+            }
+            IconButton(
                 onClick = if (state.isSpeaking) onStopSpeak else onMicClick,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(if (state.isListening) ErrorRed else CyanGlow)
             ) {
@@ -212,7 +227,7 @@ fun HomeScreen(
             IconButton(
                 onClick = onSend,
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(BlueGlow)
             ) {

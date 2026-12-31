@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">RAJIYA AI</string>
+    <string name="accessibility_desc">ব্যবহারকারীর নির্দেশে স্ক্রিনের লেখা পড়া, স্ক্রিনশট দেখে বাংলায় বলা এবং নিরাপদ বাটন ট্যাপ/স্ক্রল করার জন্য (bKash, Nagad বা পাসওয়ার্ডে কখনো হাত দেবে না)।</string>
 </resources>

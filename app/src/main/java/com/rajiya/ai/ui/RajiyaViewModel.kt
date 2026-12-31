@@ -1,15 +1,16 @@
 package com.rajiya.ai.ui
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.rajiya.ai.agent.ActionExecutor
 import com.rajiya.ai.agent.CommandParser
 import com.rajiya.ai.agent.ParsedCommand
+import com.rajiya.ai.agent.RajiyaAccessibilityService
 import com.rajiya.ai.data.ChatMessage
 import com.rajiya.ai.data.ConnectionState
 import com.rajiya.ai.data.GeminiClient
-import com.rajiya.ai.data.PendingAction
 import com.rajiya.ai.data.RajiyaUiState
 import com.rajiya.ai.data.SecureKeyStore
 import com.rajiya.ai.data.Sender
@@ -104,10 +105,37 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun startListeningIfIdle() {
+        if (!_state.value.isListening) {
+            voiceOut.stop()
+            voiceIn.startListening(_state.value.voiceLanguage)
+        }
+    }
+
     fun stopSpeaking() = voiceOut.stop()
 
     fun toggleAutoSpeak() {
         _state.update { it.copy(autoSpeak = !it.autoSpeak) }
+    }
+
+    fun analyzeCameraPhoto(bitmap: Bitmap) {
+        addMessage(Sender.USER, "📷 ছবিটি দেখো এবং সংক্ষেপে বলো")
+        val currentKey = _state.value.apiKey
+        val currentModel = _state.value.selectedModel
+        _state.update { it.copy(isThinking = true) }
+        viewModelScope.launch {
+            val res = gemini.sendImageMessage(
+                currentKey,
+                currentModel,
+                bitmap,
+                "এই ছবিতে কী দেখা যাচ্ছে তা সহজ বাংলায় ২টি ছোট বাক্যে বর্ণনা করো।"
+            )
+            _state.update { it.copy(isThinking = false) }
+            res.fold(
+                onSuccess = { replyAndSpeak(it) },
+                onFailure = { e -> addMessage(Sender.SYSTEM, e.message ?: "ছবি বিশ্লেষণ করতে পারিনি।") }
+            )
+        }
     }
 
     fun submitUserMessage(overrideText: String? = null) {
@@ -116,6 +144,8 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
 
         _state.update { it.copy(inputText = "") }
         addMessage(Sender.USER, text)
+
+        if (handleAccessibilityCommand(text)) return
 
         val parsed = CommandParser.parse(text)
         if (parsed !is ParsedCommand.AskGemini) {
@@ -129,6 +159,73 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
 
+        askGeminiText(text)
+    }
+
+    private fun handleAccessibilityCommand(text: String): Boolean {
+        val low = text.lowercase()
+        val asksScreen = low.contains("স্ক্রিন") || low.contains("screen") || low.contains("কী দেখা")
+        val asksBack = low == "ব্যাক" || low.contains("পিছনে যাও") || low == "back"
+        val asksHome = low.contains("হোমে যাও") || low == "go home"
+        val asksDown = low.contains("নিচে স্ক্রল") || low.contains("scroll down")
+        val asksUp = low.contains("উপরে স্ক্রল") || low.contains("scroll up")
+        val asksClick = low.startsWith("ক্লিক ") || low.startsWith("ট্যাপ ") || low.startsWith("click ")
+
+        if (!asksScreen && !asksBack && !asksHome && !asksDown && !asksUp && !asksClick) return false
+
+        val acc = RajiyaAccessibilityService.instance
+        if (acc == null) {
+            replyAndSpeak("আগে Settings-এ গিয়ে 'স্ক্রিন দেখা (Accessibility)' অন করে দাও।")
+            return true
+        }
+        if (acc.isBlockedApp()) {
+            replyAndSpeak("নিরাপত্তার জন্য ব্যাংকিং, পেমেন্ট বা পাসওয়ার্ড স্ক্রিনে আমি কাজ করি না।")
+            return true
+        }
+
+        when {
+            asksBack -> { acc.goBack(); replyAndSpeak("পিছনে যাচ্ছি।") }
+            asksHome -> { acc.goHome(); replyAndSpeak("হোম স্ক্রিনে যাচ্ছি।") }
+            asksDown -> { acc.scrollForward(); replyAndSpeak("নিচে স্ক্রল করছি।") }
+            asksUp -> { acc.scrollBackward(); replyAndSpeak("উপরে স্ক্রল করছি।") }
+            asksClick -> {
+                val target = text.substringAfter(" ").trim()
+                val ok = acc.clickByText(target)
+                replyAndSpeak(if (ok) "'$target'-এ ট্যাপ করেছি।" else "'$target' বাটনটি খুঁজে পাইনি।")
+            }
+            asksScreen -> {
+                _state.update { it.copy(isThinking = true) }
+                val screenText = acc.readVisibleScreenText()
+                acc.captureScreenshot { bmp ->
+                    viewModelScope.launch {
+                        val res = if (bmp != null) {
+                            gemini.sendImageMessage(
+                                _state.value.apiKey,
+                                _state.value.selectedModel,
+                                bmp,
+                                "এই ফোনের স্ক্রিনশটে কী আছে সংক্ষেপে বাংলায় ২টি বাক্যে বলো। ব্যবহারকারীর প্রশ্ন: $text"
+                            )
+                        } else {
+                            gemini.sendMessage(
+                                _state.value.apiKey,
+                                _state.value.selectedModel,
+                                emptyList(),
+                                "স্ক্রিনের লেখা: $screenText\nপ্রশ্ন: $text (সংক্ষেপে বাংলায় উত্তর দাও)"
+                            )
+                        }
+                        _state.update { it.copy(isThinking = false) }
+                        res.fold(
+                            onSuccess = { replyAndSpeak(it) },
+                            onFailure = { e -> addMessage(Sender.SYSTEM, e.message ?: "স্ক্রিন বুঝতে পারিনি।") }
+                        )
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    private fun askGeminiText(text: String) {
         val currentKey = _state.value.apiKey
         val currentModel = _state.value.selectedModel
         val history = _state.value.messages

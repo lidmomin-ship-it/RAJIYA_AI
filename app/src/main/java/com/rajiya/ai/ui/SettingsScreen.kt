@@ -2,16 +2,21 @@ package com.rajiya.ai.ui
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize; import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Visibility
@@ -38,8 +43,10 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.rajiya.ai.agent.RajiyaAccessibilityService
 import com.rajiya.ai.data.ConnectionState
 import com.rajiya.ai.data.RajiyaUiState
+import com.rajiya.ai.service.FloatingOrbService
 import com.rajiya.ai.ui.theme.CardNavy
 import com.rajiya.ai.ui.theme.CyanGlow
 import com.rajiya.ai.ui.theme.DeepSpace
@@ -60,11 +67,14 @@ fun SettingsScreen(
     var apiKey by remember(state.apiKey) { mutableStateOf(state.apiKey) }
     var model by remember(state.selectedModel) { mutableStateOf(state.selectedModel) }
     var showKey by remember { mutableStateOf(false) }
+    var bubbleRunning by remember { mutableStateOf(FloatingOrbService.isRunning) }
 
     Column(
         modifier = Modifier
-            .fillMaxSize().systemBarsPadding()
+            .fillMaxSize()
+            .systemBarsPadding()
             .background(DeepSpace)
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -85,8 +95,8 @@ fun SettingsScreen(
             trailingIcon = {
                 IconButton(onClick = { showKey = !showKey }) {
                     Icon(
-                        if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                        contentDescription = "Toggle key",
+                        imageVector = if (showKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = "Toggle API key visibility",
                         tint = CyanGlow
                     )
                 }
@@ -94,7 +104,7 @@ fun SettingsScreen(
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = CyanGlow,
-                unfocusedBorderColor = MutedText.copy(alpha = 0.4f),
+                unfocusedBorderColor = SoftText.copy(alpha = 0.25f),
                 focusedTextColor = SoftText,
                 unfocusedTextColor = SoftText,
                 focusedContainerColor = CardNavy,
@@ -111,7 +121,7 @@ fun SettingsScreen(
             shape = RoundedCornerShape(14.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = CyanGlow,
-                unfocusedBorderColor = MutedText.copy(alpha = 0.4f),
+                unfocusedBorderColor = SoftText.copy(alpha = 0.25f),
                 focusedTextColor = SoftText,
                 unfocusedTextColor = SoftText,
                 focusedContainerColor = CardNavy,
@@ -135,7 +145,6 @@ fun SettingsScreen(
             }
         }
 
-        // Connection Status
         val (label, color) = when (val cs = state.connectionState) {
             ConnectionState.NotConfigured -> "স্ট্যাটাস: API Key দেওয়া হয়নি" to MutedText
             ConnectionState.Testing -> "স্ট্যাটাস: যাচাই করা হচ্ছে..." to CyanGlow
@@ -154,7 +163,7 @@ fun SettingsScreen(
             Text("GET FREE API KEY", color = CyanGlow, fontWeight = FontWeight.Bold)
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(4.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -165,8 +174,59 @@ fun SettingsScreen(
             Switch(checked = state.autoSpeak, onCheckedChange = { onToggleAutoSpeak() })
         }
 
+        // Floating Bubble Control
+        Button(
+            onClick = {
+                if (!Settings.canDrawOverlays(context)) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${context.packageName}")
+                    )
+                    context.startActivity(intent)
+                } else {
+                    val svc = Intent(context, FloatingOrbService::class.java)
+                    if (bubbleRunning) {
+                        context.stopService(svc)
+                        bubbleRunning = false
+                    } else {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            context.startForegroundService(svc)
+                        } else {
+                            context.startService(svc)
+                        }
+                        bubbleRunning = true
+                    }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = if (bubbleRunning) ErrorRed else CyanGlow,
+                contentColor = DeepSpace
+            )
+        ) {
+            Text(
+                if (bubbleRunning) "ভাসমান ছবি বন্ধ করো" else "ভাসমান ছবি চালু করো (Floating Bubble)",
+                fontWeight = FontWeight.Bold
+            )
+        }
+
+        // Accessibility Screen Reader Control
+        val accOn = RajiyaAccessibilityService.isEnabled()
+        OutlinedButton(
+            onClick = {
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                if (accOn) "স্ক্রিন দেখা চালু আছে (Accessibility ON)" else "স্ক্রিন দেখা চালু করো (Accessibility)",
+                color = if (accOn) OkGreen else CyanGlow,
+                fontWeight = FontWeight.Bold
+            )
+        }
+
         Text(
-            "সতর্কতা: API Key ফোনে EncryptedSharedPreferences দিয়ে এনক্রিপ্টেড থাকে। কোনো কোডে হার্ডকোড করা নেই।",
+            "সতর্কতা: API Key ফোনে EncryptedSharedPreferences দিয়ে এনক্রিপ্টেড থাকে। bKash, Nagad, ব্যাংকিং বা পাসওয়ার্ড স্ক্রিনে RAJIYA AI কাজ করে না।",
             color = MutedText,
             fontSize = 12.sp,
             lineHeight = 18.sp

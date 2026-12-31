@@ -1,6 +1,7 @@
 package com.rajiya.ai
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
+import com.rajiya.ai.service.FloatingOrbService
 import com.rajiya.ai.ui.HomeScreen
 import com.rajiya.ai.ui.RajiyaViewModel
 import com.rajiya.ai.ui.SettingsScreen
@@ -28,8 +30,21 @@ class MainActivity : ComponentActivity() {
         if (granted) viewModel.toggleListening()
     }
 
+    private val cameraPreviewLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) viewModel.analyzeCameraPhoto(bitmap)
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) cameraPreviewLauncher.launch(null)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleStartVoiceIntent(intent)
         setContent {
             RajiyaTheme {
                 val state by viewModel.state.collectAsState()
@@ -48,6 +63,13 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         onInputChange = viewModel::onInputChanged,
                         onSend = { viewModel.submitUserMessage() },
+                        onCameraClick = {
+                            val ok = ContextCompat.checkSelfPermission(
+                                this, Manifest.permission.CAMERA
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (ok) cameraPreviewLauncher.launch(null)
+                            else cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        },
                         onMicClick = {
                             val ok = ContextCompat.checkSelfPermission(
                                 this, Manifest.permission.RECORD_AUDIO
@@ -63,6 +85,22 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleStartVoiceIntent(intent)
+    }
+
+    private fun handleStartVoiceIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra(FloatingOrbService.EXTRA_START_VOICE, false) == true) {
+            intent.removeExtra(FloatingOrbService.EXTRA_START_VOICE)
+            val ok = ContextCompat.checkSelfPermission(
+                this, Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (ok) viewModel.startListeningIfIdle()
+            else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
 }

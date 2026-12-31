@@ -6,7 +6,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas; import androidx.compose.foundation.Image; import androidx.compose.foundation.shape.CircleShape; import androidx.compose.ui.graphics.graphicsLayer; import androidx.compose.ui.layout.ContentScale; import androidx.compose.ui.res.painterResource; import com.rajiya.ai.R
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -24,7 +26,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.rajiya.ai.R
 import com.rajiya.ai.ui.theme.BlueGlow
 import com.rajiya.ai.ui.theme.CyanGlow
 import kotlin.math.sin
@@ -39,8 +45,8 @@ fun AiOrb(
 ) {
     val transition = rememberInfiniteTransition(label = "orb")
     val pulse by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
+        initialValue = 0.94f,
+        targetValue = 1.07f,
         animationSpec = infiniteRepeatable(
             animation = tween(if (isListening || isSpeaking) 550 else 1800, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
@@ -69,10 +75,9 @@ fun AiOrb(
             val baseR = size.minDimension / 2.6f
             val dynamicScale = pulse + (micLevel * 0.14f)
 
-            // Outer ambient glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(coreColor.copy(alpha = 0.32f), Color.Transparent),
+                    colors = listOf(coreColor.copy(alpha = 0.35f), Color.Transparent),
                     center = center,
                     radius = baseR * 1.65f * dynamicScale
                 ),
@@ -80,23 +85,34 @@ fun AiOrb(
                 center = center
             )
 
-            // Orbiting arc ring
             drawArc(
-                color = coreColor.copy(alpha = 0.7f),
+                color = coreColor.copy(alpha = 0.8f),
                 startAngle = ringAngle,
                 sweepAngle = 110f,
                 useCenter = false,
                 style = Stroke(width = 4f)
             )
             drawArc(
-                color = BlueGlow.copy(alpha = 0.5f),
+                color = BlueGlow.copy(alpha = 0.6f),
                 startAngle = ringAngle + 180f,
                 sweepAngle = 80f,
                 useCenter = false,
                 style = Stroke(width = 3f)
             )
-
-        } Image(painter = painterResource(id = R.drawable.rajiya_avatar), contentDescription = "RAJIYA AI", contentScale = ContentScale.Crop, modifier = Modifier.size(118.dp).graphicsLayer { val sc = if (isSpeaking || isListening) pulse + micLevel * 0.08f else 1f; scaleX = sc; scaleY = sc }.clip(CircleShape))
+        }
+        Image(
+            painter = painterResource(id = R.drawable.rajiya_avatar),
+            contentDescription = "RAJIYA AI",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(118.dp)
+                .graphicsLayer {
+                    val sc = if (isSpeaking || isListening) pulse + micLevel * 0.08f else 1f
+                    scaleX = sc
+                    scaleY = sc
+                }
+                .clip(CircleShape)
+        )
     }
 }
 

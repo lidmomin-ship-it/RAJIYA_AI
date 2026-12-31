@@ -1,5 +1,7 @@
 package com.rajiya.ai.data
 
+import android.graphics.Bitmap
+import android.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -8,6 +10,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.TimeUnit
 
 class GeminiClient {
@@ -77,6 +80,57 @@ class GeminiClient {
             })
         }
         executeRequest(apiKey, model, payload)
+    }
+
+    suspend fun sendImageMessage(
+        apiKey: String,
+        model: String,
+        bitmap: Bitmap,
+        userPrompt: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        if (apiKey.isBlank()) {
+            return@withContext Result.failure(
+                IllegalArgumentException("Settings থেকে আগে তোমার Gemini API key সেভ করো।")
+            )
+        }
+        val b64 = encodeBitmap(bitmap)
+        val parts = JSONArray()
+            .put(JSONObject().put("text", userPrompt))
+            .put(JSONObject().put("inlineData", JSONObject().apply {
+                put("mimeType", "image/jpeg")
+                put("data", b64)
+            }))
+
+        val payload = JSONObject().apply {
+            put("systemInstruction", JSONObject().apply {
+                put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
+            })
+            put("contents", JSONArray().put(JSONObject().apply {
+                put("role", "user")
+                put("parts", parts)
+            }))
+            put("generationConfig", JSONObject().apply {
+                put("temperature", 0.6)
+                put("maxOutputTokens", 400)
+            })
+        }
+        executeRequest(apiKey, model, payload)
+    }
+
+    private fun encodeBitmap(src: Bitmap): String {
+        val maxSide = 768
+        val scale = minOf(1f, maxSide.toFloat() / maxOf(src.width, src.height).coerceAtLeast(1))
+        val resized = if (scale < 1f) {
+            Bitmap.createScaledBitmap(
+                src,
+                (src.width * scale).toInt().coerceAtLeast(1),
+                (src.height * scale).toInt().coerceAtLeast(1),
+                true
+            )
+        } else src
+        val out = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 78, out)
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
     }
 
     private fun executeRequest(apiKey: String, model: String, payload: JSONObject): Result<String> {
