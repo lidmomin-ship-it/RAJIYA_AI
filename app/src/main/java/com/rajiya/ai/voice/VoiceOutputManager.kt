@@ -30,9 +30,9 @@ class VoiceOutputManager(
         if (!ready || text.isBlank()) return
         val hasBangla = text.any { it in '\u0980'..'\u09FF' }
         val locale = if (hasBangla) Locale("bn", "BD") else Locale.US
-        tts?.language = locale
-        tts?.setSpeechRate(1.0f)
-        tts?.setPitch(1.02f)
+        val vs = tts?.voices?.filter { it.locale.language == locale.language }.orEmpty(); val f = vs.firstOrNull { val n = it.name.lowercase(); (n.contains("female") || n.contains("ban") || n.contains("bna") || n.contains("bnc") || n.contains("bnd")) && !n.contains("bgb") && !n.contains("bnb") } ?: vs.firstOrNull { val n = it.name.lowercase(); !n.contains("male") && !n.contains("bgb") && !n.contains("bnb") }; if (f != null) tts?.voice = f else tts?.language = locale
+        tts?.setSpeechRate(0.98f)
+        tts?.setPitch(1.15f)
         tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
     }
 
