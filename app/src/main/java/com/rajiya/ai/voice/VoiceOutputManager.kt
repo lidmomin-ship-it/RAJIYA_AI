@@ -179,7 +179,7 @@ class VoiceOutputManager(
             }
             if (myId == playbackId.get()) {
                 val durationMs = (pcm.size.toLong() * 1000L) / (sampleRate * 2L)
-                Thread.sleep(minOf(durationMs, 1500L))
+                Thread.sleep(minOf(durationMs + 600L, 45000L))
             }
             try {
                 track.stop()
