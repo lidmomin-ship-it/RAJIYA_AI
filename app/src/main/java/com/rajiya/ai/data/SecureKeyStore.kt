@@ -32,9 +32,16 @@ class SecureKeyStore(context: Context) {
 
     fun getModel(): String = prefs.getString(KEY_MODEL, DEFAULT_MODEL) ?: DEFAULT_MODEL
 
+    fun saveGithubToken(token: String) {
+        prefs.edit().putString(KEY_GITHUB_TOKEN, token.trim()).apply()
+    }
+
+    fun getGithubToken(): String = prefs.getString(KEY_GITHUB_TOKEN, "") ?: ""
+
     companion object {
         private const val KEY_GEMINI = "gemini_api_key"
         private const val KEY_MODEL = "gemini_model"
+        private const val KEY_GITHUB_TOKEN = "github_token"
         const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
     }
 }

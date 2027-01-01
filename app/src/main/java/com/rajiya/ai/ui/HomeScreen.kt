@@ -40,14 +40,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
+import com.rajiya.ai.data.GitHubVideoClient
+import com.rajiya.ai.data.SecureKeyStore
 import com.rajiya.ai.data.ConnectionState
 import com.rajiya.ai.data.RajiyaUiState
 import com.rajiya.ai.data.Sender
@@ -76,6 +81,10 @@ fun HomeScreen(
     onCancelAction: () -> Unit
 ) {
     val listState = rememberLazyListState()
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val tokenStore = remember { SecureKeyStore(ctx) }
+    var videoStatus by remember { mutableStateOf<String?>(null) }
     var activeAgent by remember { mutableStateOf<String?>(null) }
     val sendWithAgent: () -> Unit = {
         val current = state.inputText.trim()
@@ -259,10 +268,20 @@ fun HomeScreen(
                     .border(1.dp, Color(0xFFFFB74D).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
                     .clickable {
                         val topic = state.inputText.trim().ifBlank { "একজন গরিব বাবার স্বপ্ন ও ছেলের সাফল্য" }
-                        onInputChange(
-                            "ফ্রি ৫ দৃশ্যের ছবি ও বাংলা ভয়েস গল্প ভিডিওর সম্পূর্ণ প্ল্যান দাও (প্রতি দৃশ্যে বাংলা ভয়েসওভার + ইংরেজি AI ছবি প্রম্পট + YouTube টাইটেল ও ডেসক্রিপশন): $topic"
-                        )
-                        onSend()
+                        val ghToken = tokenStore.getGithubToken()
+                        if (ghToken.isNotBlank()) {
+                            videoStatus = "⏳ ক্লাউডে MP4 ভিডিও তৈরি শুরু হচ্ছে..."
+                            scope.launch {
+                                val res = GitHubVideoClient.triggerStoryVideo(ghToken, topic, "shorts")
+                                videoStatus = res.getOrElse { it.message ?: "ত্রুটি হয়েছে" }
+                            }
+                        } else {
+                            videoStatus = "ℹ️ সরাসরি MP4 বানাতে Settings-এ GitHub Token দাও (এখন স্ক্রিপ্ট প্ল্যান দিচ্ছি)।"
+                            onInputChange(
+                                "ফ্রি ৫ দৃশ্যের ছবি ও বাংলা ভয়েস গল্প ভিডিওর সম্পূর্ণ প্ল্যান দাও (প্রতি দৃশ্যে বাংলা ভয়েসওভার + ইংরেজি AI ছবি প্রম্পট + YouTube টাইটেল ও ডেসক্রিপশন): $topic"
+                            )
+                            onSend()
+                        }
                     }
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -289,6 +308,18 @@ fun HomeScreen(
             ) {
                 Text("🎬 মোশন ভিডিও প্রম্পট", color = Color(0xFFFF80AB), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
+        }
+        if (videoStatus != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = videoStatus.orEmpty(),
+                color = OkGreen,
+                fontSize = 11.sp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { videoStatus = null }
+                    .padding(horizontal = 4.dp)
+            )
         }
 
         Spacer(Modifier.height(10.dp))

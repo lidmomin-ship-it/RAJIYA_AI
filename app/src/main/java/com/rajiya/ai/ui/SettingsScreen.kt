@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.rajiya.ai.agent.RajiyaAccessibilityService
 import com.rajiya.ai.data.ConnectionState
 import com.rajiya.ai.data.RajiyaUiState
+import com.rajiya.ai.data.SecureKeyStore
 import com.rajiya.ai.service.FloatingOrbService
 import com.rajiya.ai.ui.theme.CardNavy
 import com.rajiya.ai.ui.theme.CyanGlow
@@ -64,6 +65,9 @@ fun SettingsScreen(
     onToggleAutoSpeak: () -> Unit
 ) {
     val context = LocalContext.current
+    val ctx = LocalContext.current
+    val tokenStore = remember { SecureKeyStore(ctx) }
+    var githubToken by remember { mutableStateOf(tokenStore.getGithubToken()) }
     var apiKey by remember(state.apiKey) { mutableStateOf(state.apiKey) }
     var model by remember(state.selectedModel) { mutableStateOf(state.selectedModel) }
     var showKey by remember { mutableStateOf(false) }
@@ -131,7 +135,7 @@ fun SettingsScreen(
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(
-                onClick = { onSave(apiKey, model) },
+                onClick = { tokenStore.saveGithubToken(githubToken); onSave(apiKey, model) },
                 modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(containerColor = CyanGlow, contentColor = DeepSpace)
             ) {
@@ -165,6 +169,22 @@ fun SettingsScreen(
 
         Spacer(Modifier.height(4.dp))
 
+        OutlinedTextField(
+            value = githubToken,
+            onValueChange = { githubToken = it },
+            label = { Text("GitHub Token (অ্যাপ থেকে MP4 ভিডিও বানাতে)", color = MutedText) },
+            placeholder = { Text("ghp_...", color = MutedText) },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = SoftText,
+                unfocusedTextColor = SoftText,
+                focusedBorderColor = CyanGlow,
+                unfocusedBorderColor = MutedText
+            )
+        )
+        Spacer(Modifier.height(10.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
