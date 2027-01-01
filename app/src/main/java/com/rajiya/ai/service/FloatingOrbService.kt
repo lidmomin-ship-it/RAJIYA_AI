@@ -155,13 +155,13 @@ class FloatingOrbService : Service() {
         }
     }
 
-    private fun scheduleNextListen(delayMs: Long) { if (delayMs >= 0L) return
+    private fun scheduleNextListen(delayMs: Long) {
         mainHandler.removeCallbacksAndMessages(null)
         mainHandler.postDelayed({
             if (continuousMode && !isListening && !isSpeaking && !isThinking) {
                 voiceIn.startListening("bn-BD")
             }
-        }, delayMs)
+        }, maxOf(delayMs, 900L))
     }
 
     private fun toggleBubbleVoice() {
