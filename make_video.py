@@ -10,7 +10,7 @@ from pathlib import Path
 TOPIC = os.environ.get("VIDEO_TOPIC", "একটি হৃদয়স্পর্শী বাংলা গল্প").strip()
 FORMAT = os.environ.get("VIDEO_FORMAT", "shorts").strip().lower()
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
-MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite").strip()
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
 WIDTH, HEIGHT = (720, 1280) if FORMAT != "youtube" else (1280, 720)
 VOICE = os.environ.get("TTS_VOICE", "bn-BD-NabanitaNeural").strip()
@@ -67,10 +67,10 @@ Make exactly 5 scenes with a strong opening hook and memorable ending.
         raw = call_gemini(prompt)
         return parse_json_block(raw)
     except Exception as exc:
-        print(f"Gemini primary failed ({exc}), trying fallback model gemini-2.0-flash...")
-        os.environ["GEMINI_MODEL"] = "gemini-2.0-flash"
+        print(f"Gemini primary failed ({exc}), trying fallback model gemini-flash-lite-latest...")
+        os.environ["GEMINI_MODEL"] = "gemini-flash-lite-latest"
         global MODEL
-        MODEL = "gemini-2.0-flash"
+        MODEL = "gemini-flash-lite-latest"
         raw = call_gemini(prompt)
         return parse_json_block(raw)
 
