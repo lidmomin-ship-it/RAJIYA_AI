@@ -1,4 +1,4 @@
-name: Auto Story Video Maker
+name: Auto Story Video Maker (4-Agent Studio)
 
 on:
   workflow_dispatch:
@@ -34,18 +34,20 @@ jobs:
           sudo apt-get install -y ffmpeg
           pip install --quiet edge-tts
 
-      - name: Generate story, images, female voice & MP4 video
+      - name: Run 4-Agent Studio Pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           VIDEO_TOPIC: ${{ github.event.inputs.topic }}
           VIDEO_FORMAT: ${{ github.event.inputs.format }}
           TTS_VOICE: "bn-BD-NabanitaNeural"
         run: python3 make_video.py
 
-      - name: Upload ready MP4 video and title/description
+      - name: Upload ready MP4 video, title/description & 4-agent report
         uses: actions/upload-artifact@v4
         with:
           name: ready-story-video
           path: |
             output_video/final_video.mp4
             output_video/title_description.txt
+            output_video/pipeline_report.txt

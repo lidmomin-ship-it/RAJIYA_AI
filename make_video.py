@@ -2,7 +2,6 @@ import json
 import os
 import re
 import subprocess
-import sys
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -10,6 +9,7 @@ from pathlib import Path
 TOPIC = os.environ.get("VIDEO_TOPIC", "একটি হৃদয়স্পর্শী বাংলা গল্প").strip()
 FORMAT = os.environ.get("VIDEO_FORMAT", "shorts").strip().lower()
 API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+YT_API_KEY = os.environ.get("YOUTUBE_API_KEY", "").strip()
 MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite").strip()
 
 WIDTH, HEIGHT = (720, 1280) if FORMAT != "youtube" else (1280, 720)
@@ -21,18 +21,28 @@ SCENES_DIR = OUT_DIR / "scenes"
 SCENES_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def call_gemini(prompt: str) -> str:
+def call_gemini(prompt: str, max_tokens: int = 2048) -> str:
+    global MODEL
     if not API_KEY:
         raise RuntimeError("GEMINI_API_KEY secret missing in GitHub repository settings.")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={API_KEY}"
-    body = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.8, "maxOutputTokens": 2048},
-    }).encode("utf-8")
-    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        data = json.loads(resp.read().decode("utf-8"))
-    return data["candidates"][0]["content"]["parts"][0]["text"]
+    models_to_try = [MODEL, "gemini-flash-lite-latest"]
+    last_err = None
+    for m in dict.fromkeys(models_to_try):
+        try:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{m}:generateContent?key={API_KEY}"
+            body = json.dumps({
+                "contents": [{"parts": [{"text": prompt}]}],
+                "generationConfig": {"temperature": 0.8, "maxOutputTokens": max_tokens},
+            }).encode("utf-8")
+            req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=60) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            MODEL = m
+            return data["candidates"][0]["content"]["parts"][0]["text"]
+        except Exception as exc:
+            last_err = exc
+            print(f"Model {m} failed: {exc}")
+    raise RuntimeError(f"All Gemini models failed: {last_err}")
 
 
 def parse_json_block(raw: str) -> dict:
@@ -44,12 +54,54 @@ def parse_json_block(raw: str) -> dict:
     return json.loads(cleaned[start : end + 1])
 
 
-def generate_plan() -> dict:
-    prompt = f"""
-You are a viral Bangladeshi YouTube & Facebook story video creator.
-Create a compelling 5-scene Bengali short story video based on this topic: "{TOPIC}"
+def fetch_youtube_trends(query: str) -> str:
+    if not YT_API_KEY:
+        return ""
+    try:
+        q = urllib.parse.quote(f"{query} বাংলা নাটক গল্প")
+        url = (
+            f"https://www.googleapis.com/youtube/v3/search"
+            f"?part=snippet&type=video&order=viewCount&maxResults=5&q={q}&key={YT_API_KEY}"
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        titles = [item["snippet"]["title"] for item in data.get("items", []) if "snippet" in item]
+        return "\n".join(f"- {t}" for t in titles)
+    except Exception as exc:
+        print(f"YouTube trend lookup skipped: {exc}")
+        return ""
 
-Return ONLY ONE valid JSON object (no markdown, no extra text):
+
+def agent1_youtube_analyst(topic: str) -> str:
+    print("[Agent 1: YouTube Analyst] Analyzing viral Bengali topics...")
+    yt_trends = fetch_youtube_trends(topic)
+    trend_note = f"\nLive trending YouTube titles:\n{yt_trends}" if yt_trends else ""
+    prompt = f"""
+তুমি এজেন্ট ১: ইউটিউব অ্যানালিস্ট (YouTube Analyst)।
+ব্যবহারকারীর বিষয়: "{topic}"{trend_note}
+
+বাংলাদর্শকদের জন্য কোন অ্যাঙ্গেল/হুক এখন সবচেয়ে বেশি ভাইরাল হবে তা বিশ্লেষণ করে গল্পকারের (Agent 2) জন্য সংক্ষিপ্ত নির্দেশনা তৈরি করো:
+১) মূল ভাইরাল টপিক
+২) শক্তিশালী ওপেনিং হুক (প্রথম ৫ সেকেন্ড)
+৩) আবেগ ও টুইস্টের দিকনির্দেশনা
+৪) টার্গেট দর্শক
+""".strip()
+    brief = call_gemini(prompt, max_tokens=800)
+    print("[Agent 1 -> Agent 2] Brief sent to Story Writer.")
+    return brief
+
+
+def agent2_story_writer(topic: str, analyst_brief: str) -> dict:
+    print("[Agent 2: Story Writer] Writing 5-scene Bengali script from Analyst brief...")
+    prompt = f"""
+তুমি এজেন্ট ২: গল্পকার (Story Writer)।
+অ্যানালিস্টের (Agent 1) দেওয়া রিসার্চ ও নির্দেশনা:
+{analyst_brief}
+
+মূল বিষয়: "{topic}"
+এই নির্দেশনা মেনে ঠিক ৫ দৃশ্যের একটি আবেগঘন ও ভাইরাল-উপযোগী বাংলা গল্প লেখো।
+এডিটরের (Agent 3) জন্য নিচের ONLY ONE valid JSON ফরম্যাটে উত্তর দাও (কোনো বাড়তি লেখা বা markdown নয়):
 {{
   "title": "আকর্ষণীয় বাংলা YouTube টাইটেল",
   "description": "বাংলা ডেসক্রিপশন ও প্রাসঙ্গিক হ্যাশট্যাগসহ",
@@ -61,18 +113,11 @@ Return ONLY ONE valid JSON object (no markdown, no extra text):
     }}
   ]
 }}
-Make exactly 5 scenes with a strong opening hook and memorable ending.
 """.strip()
-    try:
-        raw = call_gemini(prompt)
-        return parse_json_block(raw)
-    except Exception as exc:
-        print(f"Gemini primary failed ({exc}), trying fallback model gemini-flash-lite-latest...")
-        os.environ["GEMINI_MODEL"] = "gemini-flash-lite-latest"
-        global MODEL
-        MODEL = "gemini-flash-lite-latest"
-        raw = call_gemini(prompt)
-        return parse_json_block(raw)
+    raw = call_gemini(prompt, max_tokens=2048)
+    plan = parse_json_block(raw)
+    print("[Agent 2 -> Agent 3] Script & scene prompts sent to Editor.")
+    return plan
 
 
 def download_image(prompt_en: str, dest: Path, seed: int) -> bool:
@@ -86,7 +131,7 @@ def download_image(prompt_en: str, dest: Path, seed: int) -> bool:
             dest.write_bytes(data)
             return True
     except Exception as exc:
-        print(f"Image download failed ({exc}), using fallback solid gradient frame.")
+        print(f"Image download failed ({exc}), using fallback frame.")
     return False
 
 
@@ -124,7 +169,6 @@ def get_duration(audio_path: Path) -> float:
 
 
 def render_scene(img_path: Path, audio_path: Path, out_clip: Path, duration: float) -> None:
-    # Smooth subtle zoom effect + synced Bengali audio
     vf = (
         f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
         f"crop={WIDTH}:{HEIGHT},"
@@ -146,22 +190,11 @@ def render_scene(img_path: Path, audio_path: Path, out_clip: Path, duration: flo
     )
 
 
-def main() -> None:
-    print(f"Generating 5-scene Bengali video for topic: {TOPIC} ({WIDTH}x{HEIGHT})")
-    plan = generate_plan()
+def agent3_editor(plan: dict) -> Path:
+    print("[Agent 3: Editor] Creating AI images, female voiceover & editing MP4...")
     scenes = plan.get("scenes", [])[:5]
     if not scenes:
-        raise RuntimeError("No scenes returned by Gemini.")
-
-    # Save YouTube/Facebook title & description
-    meta_txt = (
-        f"TITLE:\n{plan.get('title', TOPIC)}\n\n"
-        f"DESCRIPTION:\n{plan.get('description', '')}\n\n"
-        f"HASHTAGS:\n{plan.get('hashtags', '')}\n\n"
-        f"YOUTUBE VISIBILITY: Unlisted\n"
-        f"FACEBOOK / PIPRATUBE: Public\n"
-    )
-    (OUT_DIR / "title_description.txt").write_text(meta_txt, encoding="utf-8")
+        raise RuntimeError("No scenes returned by Story Writer.")
 
     clip_paths = []
     for idx, sc in enumerate(scenes, start=1):
@@ -171,15 +204,15 @@ def main() -> None:
         narration = sc.get("narration_bn", "").strip()
         img_prompt = sc.get("image_prompt_en", "cinematic moody night story scene").strip()
 
-        print(f"[Scene {idx}/{len(scenes)}] Downloading image...")
+        print(f"  [Scene {idx}/{len(scenes)}] Generating image...")
         if not download_image(img_prompt, img, seed=100 + idx * 17):
             make_fallback_image(img, idx)
 
-        print(f"[Scene {idx}/{len(scenes)}] Generating Bangladeshi female voice ({VOICE})...")
+        print(f"  [Scene {idx}/{len(scenes)}] Generating Bangladeshi female voice ({VOICE})...")
         make_tts(narration, aud)
         dur = get_duration(aud) + 0.4
 
-        print(f"[Scene {idx}/{len(scenes)}] Rendering clip ({dur:.1f}s)...")
+        print(f"  [Scene {idx}/{len(scenes)}] Rendering clip ({dur:.1f}s)...")
         render_scene(img, aud, clip, dur)
         clip_paths.append(clip)
 
@@ -197,7 +230,49 @@ def main() -> None:
         ],
         check=True,
     )
-    print(f"DONE! Video created: {final_mp4} ({final_mp4.stat().st_size // 1024} KB)")
+    print(f"[Agent 3 -> Agent 4] Final MP4 sent to Rosie ({final_mp4.stat().st_size // 1024} KB).")
+    return final_mp4
+
+
+def agent4_rosie_prepare(topic: str, analyst_brief: str, plan: dict, final_mp4: Path) -> None:
+    print("[Agent 4: Rosie] Packaging upload metadata & awaiting user approval...")
+    meta_txt = (
+        f"TITLE:\n{plan.get('title', topic)}\n\n"
+        f"DESCRIPTION:\n{plan.get('description', '')}\n\n"
+        f"HASHTAGS:\n{plan.get('hashtags', '')}\n\n"
+        f"STATUS: WAITING FOR USER APPROVAL BEFORE UPLOAD\n"
+        f"YOUTUBE VISIBILITY: Unlisted (আনলিস্টেড)\n"
+        f"FACEBOOK / PIPRATUBE: Public (পাবলিক)\n"
+        f"VIDEO FILE: {final_mp4.name} ({final_mp4.stat().st_size // 1024} KB)\n"
+    )
+    (OUT_DIR / "title_description.txt").write_text(meta_txt, encoding="utf-8")
+
+    report = (
+        "=== 4-AGENT STUDIO PIPELINE REPORT ===\n\n"
+        "[Agent 1: YouTube Analyst]\n"
+        f"{analyst_brief}\n\n"
+        "[Agent 2: Story Writer]\n"
+        f"Title: {plan.get('title', topic)}\n"
+        f"Scenes written: {len(plan.get('scenes', [])[:5])}\n\n"
+        "[Agent 3: Editor]\n"
+        f"Rendered: {final_mp4.name} ({final_mp4.stat().st_size // 1024} KB)\n"
+        f"Voice: {VOICE}\n\n"
+        "[Agent 4: Rosie]\n"
+        "Package ready! Awaiting user approval to upload:\n"
+        "- YouTube: Unlisted\n"
+        "- Facebook / PipraTube: Public\n"
+    )
+    (OUT_DIR / "pipeline_report.txt").write_text(report, encoding="utf-8")
+    print("[Agent 4: Rosie] Ready! Approve & upload final_video.mp4.")
+
+
+def main() -> None:
+    print(f"Starting 4-Agent Studio Pipeline for topic: {TOPIC} ({WIDTH}x{HEIGHT})")
+    analyst_brief = agent1_youtube_analyst(TOPIC)
+    plan = agent2_story_writer(TOPIC, analyst_brief)
+    final_mp4 = agent3_editor(plan)
+    agent4_rosie_prepare(TOPIC, analyst_brief, plan, final_mp4)
+    print("DONE! All 4 agents completed.")
 
 
 if __name__ == "__main__":
