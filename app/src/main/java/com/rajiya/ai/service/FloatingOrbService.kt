@@ -89,7 +89,7 @@ class FloatingOrbService : Service() {
             isSpeaking = speaking
             updateBubbleColor()
             if (!speaking) {
-                continuousMode = false
+                if (continuousMode) scheduleNextListen(900L)
                 updateBubbleColor()
             }
         }
@@ -108,7 +108,7 @@ class FloatingOrbService : Service() {
             onError = { msg, retryable -> mainHandler.post { android.widget.Toast.makeText(this@FloatingOrbService, "মাইক: $msg", android.widget.Toast.LENGTH_SHORT).show() }
                 isListening = false
                 updateBubbleColor()
-                continuousMode = false
+                if (retryable && continuousMode) scheduleNextListen(900L) else continuousMode = false
                 updateBubbleColor()
             },
             onStopped = {
