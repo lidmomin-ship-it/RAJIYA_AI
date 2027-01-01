@@ -103,9 +103,9 @@ class FloatingOrbService : Service() {
             onLevelChanged = {},
             onResult = { text ->
                 isListening = false
-                handleBubbleVoiceInput(text)
+                mainHandler.post { android.widget.Toast.makeText(this@FloatingOrbService, "শুনলাম: $text", android.widget.Toast.LENGTH_SHORT).show() }; handleBubbleVoiceInput(text)
             },
-            onError = { _, retryable ->
+            onError = { msg, retryable -> mainHandler.post { android.widget.Toast.makeText(this@FloatingOrbService, "মাইক: $msg", android.widget.Toast.LENGTH_SHORT).show() }
                 isListening = false
                 updateBubbleColor()
                 continuousMode = false
@@ -237,7 +237,7 @@ class FloatingOrbService : Service() {
             return
         }
 
-        if (matchedWake == null && activeVoiceAgent == null) {
+        if (false && matchedWake == null && activeVoiceAgent == null) {
             return
         }
         val cleanedText = if (matchedWake != null) text.replace(Regex(matchedWake, RegexOption.IGNORE_CASE), "").trim().ifBlank { text } else text.trim()
