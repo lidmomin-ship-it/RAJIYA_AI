@@ -21,7 +21,7 @@ object CommandParser {
         val low = t.lowercase()
 
         // YouTube — only search when explicitly asked to search/play; otherwise just open YouTube!
-        if ((low.contains("ইউটিউব") || low.contains("youtube")) && !low.contains("এজেন্ট") && !low.contains("agent") && !low.contains("অ্যানালিস্ট") && !low.contains("কল")) {
+        if (low.contains("ইউটিউব") || low.contains("youtube")) {
             val wantsSearch = low.contains("সার্চ") || low.contains("search") || low.contains("খোঁজো") ||
                 low.contains("খুঁজ") || low.contains("বাজাও") || low.contains("চালাও") || low.contains("play")
             val query = if (wantsSearch) {

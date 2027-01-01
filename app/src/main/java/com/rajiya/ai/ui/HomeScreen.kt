@@ -245,6 +245,52 @@ fun HomeScreen(
             }
         }
 
+        // Dual Video Studio Bar (Free Slideshow MP4 Plan + Motion Video Prompts for Gemini/Veo/Kling)
+        Spacer(Modifier.height(6.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(CardNavy)
+                    .border(1.dp, Color(0xFFFFB74D).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    .clickable {
+                        val topic = state.inputText.trim().ifBlank { "একজন গরিব বাবার স্বপ্ন ও ছেলের সাফল্য" }
+                        onInputChange(
+                            "ফ্রি ৫ দৃশ্যের ছবি ও বাংলা ভয়েস গল্প ভিডিওর সম্পূর্ণ প্ল্যান দাও (প্রতি দৃশ্যে বাংলা ভয়েসওভার + ইংরেজি AI ছবি প্রম্পট + YouTube টাইটেল ও ডেসক্রিপশন): $topic"
+                        )
+                        onSend()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text("📸 ছবি+ভয়েস গল্প", color = Color(0xFFFFD54F), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(CardNavy)
+                    .border(1.dp, Color(0xFFFF4081).copy(alpha = 0.6f), RoundedCornerShape(10.dp))
+                    .clickable {
+                        val topic = state.inputText.trim().ifBlank { "একটি আবেগঘন বাংলা নাটকের দৃশ্য" }
+                        onInputChange(
+                            "মানুষের মতো নড়াচড়া ও কথা বলার জন্য Gemini/Veo/Kling-এ কপি-পেস্ট করার উপযোগী ৫টি সিনেম্যাটিক AI ভিডিও প্রম্পট (ক্যামেরা অ্যাঙ্গেল, অ্যাকশন, লাইটিং ও বাংলা ডায়ালগসহ) লিখে দাও: $topic"
+                        )
+                        onSend()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Text("🎬 মোশন ভিডিও প্রম্পট", color = Color(0xFFFF80AB), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            }
+        }
+
         Spacer(Modifier.height(10.dp))
 
         // Chat Messages

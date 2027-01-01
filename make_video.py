@@ -1,0 +1,204 @@
+import json
+import os
+import re
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+TOPIC = os.environ.get("VIDEO_TOPIC", "একটি হৃদয়স্পর্শী বাংলা গল্প").strip()
+FORMAT = os.environ.get("VIDEO_FORMAT", "shorts").strip().lower()
+API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
+MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite").strip()
+
+WIDTH, HEIGHT = (720, 1280) if FORMAT != "youtube" else (1280, 720)
+VOICE = os.environ.get("TTS_VOICE", "bn-BD-NabanitaNeural").strip()
+
+OUT_DIR = Path("output_video")
+OUT_DIR.mkdir(parents=True, exist_ok=True)
+SCENES_DIR = OUT_DIR / "scenes"
+SCENES_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def call_gemini(prompt: str) -> str:
+    if not API_KEY:
+        raise RuntimeError("GEMINI_API_KEY secret missing in GitHub repository settings.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{MODEL}:generateContent?key={API_KEY}"
+    body = json.dumps({
+        "contents": [{"parts": [{"text": prompt}]}],
+        "generationConfig": {"temperature": 0.8, "maxOutputTokens": 2048},
+    }).encode("utf-8")
+    req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+    return data["candidates"][0]["content"]["parts"][0]["text"]
+
+
+def parse_json_block(raw: str) -> dict:
+    cleaned = re.sub(r"```json|```", "", raw).strip()
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start == -1 or end == -1:
+        raise ValueError(f"Invalid JSON from Gemini: {cleaned[:300]}")
+    return json.loads(cleaned[start : end + 1])
+
+
+def generate_plan() -> dict:
+    prompt = f"""
+You are a viral Bangladeshi YouTube & Facebook story video creator.
+Create a compelling 5-scene Bengali short story video based on this topic: "{TOPIC}"
+
+Return ONLY ONE valid JSON object (no markdown, no extra text):
+{{
+  "title": "আকর্ষণীয় বাংলা YouTube টাইটেল",
+  "description": "বাংলা ডেসক্রিপশন ও প্রাসঙ্গিক হ্যাশট্যাগসহ",
+  "hashtags": "#বাংলাগল্প #নাটক #ভাইরাল #shorts",
+  "scenes": [
+    {{
+      "narration_bn": "এই দৃশ্যের জন্য ২টি সহজ, আবেগঘন বাংলা বাক্য",
+      "image_prompt_en": "cinematic illustration prompt in English matching this scene, no text, no watermark"
+    }}
+  ]
+}}
+Make exactly 5 scenes with a strong opening hook and memorable ending.
+""".strip()
+    try:
+        raw = call_gemini(prompt)
+        return parse_json_block(raw)
+    except Exception as exc:
+        print(f"Gemini primary failed ({exc}), trying fallback model gemini-2.0-flash...")
+        os.environ["GEMINI_MODEL"] = "gemini-2.0-flash"
+        global MODEL
+        MODEL = "gemini-2.0-flash"
+        raw = call_gemini(prompt)
+        return parse_json_block(raw)
+
+
+def download_image(prompt_en: str, dest: Path, seed: int) -> bool:
+    safe = urllib.parse.quote(f"{prompt_en}, cinematic lighting, high quality digital art, no text")
+    url = f"https://image.pollinations.ai/prompt/{safe}?width={WIDTH}&height={HEIGHT}&seed={seed}&nologo=true"
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = resp.read()
+        if len(data) > 5000:
+            dest.write_bytes(data)
+            return True
+    except Exception as exc:
+        print(f"Image download failed ({exc}), using fallback solid gradient frame.")
+    return False
+
+
+def make_fallback_image(dest: Path, idx: int) -> None:
+    colors = ["#1a1438", "#0f2042", "#2b1236", "#102b36", "#231942"]
+    c = colors[idx % len(colors)]
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-f", "lavfi",
+            "-i", f"color=c={c}:s={WIDTH}x{HEIGHT}:d=1",
+            "-frames:v", "1", str(dest),
+        ],
+        check=True,
+    )
+
+
+def make_tts(text_bn: str, dest: Path) -> None:
+    subprocess.run(
+        ["edge-tts", "--voice", VOICE, "--text", text_bn, "--write-media", str(dest)],
+        check=True,
+    )
+
+
+def get_duration(audio_path: Path) -> float:
+    res = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1",
+            str(audio_path),
+        ],
+        capture_output=True, text=True, check=True,
+    )
+    return max(float(res.stdout.strip()), 2.0)
+
+
+def render_scene(img_path: Path, audio_path: Path, out_clip: Path, duration: float) -> None:
+    # Smooth subtle zoom effect + synced Bengali audio
+    vf = (
+        f"scale={WIDTH}:{HEIGHT}:force_original_aspect_ratio=increase,"
+        f"crop={WIDTH}:{HEIGHT},"
+        f"fps=25,format=yuv420p"
+    )
+    subprocess.run(
+        [
+            "ffmpeg", "-y",
+            "-loop", "1", "-i", str(img_path),
+            "-i", str(audio_path),
+            "-t", f"{duration:.2f}",
+            "-vf", vf,
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+            "-c:a", "aac", "-b:a", "128k",
+            "-shortest",
+            str(out_clip),
+        ],
+        check=True,
+    )
+
+
+def main() -> None:
+    print(f"Generating 5-scene Bengali video for topic: {TOPIC} ({WIDTH}x{HEIGHT})")
+    plan = generate_plan()
+    scenes = plan.get("scenes", [])[:5]
+    if not scenes:
+        raise RuntimeError("No scenes returned by Gemini.")
+
+    # Save YouTube/Facebook title & description
+    meta_txt = (
+        f"TITLE:\n{plan.get('title', TOPIC)}\n\n"
+        f"DESCRIPTION:\n{plan.get('description', '')}\n\n"
+        f"HASHTAGS:\n{plan.get('hashtags', '')}\n\n"
+        f"YOUTUBE VISIBILITY: Unlisted\n"
+        f"FACEBOOK / PIPRATUBE: Public\n"
+    )
+    (OUT_DIR / "title_description.txt").write_text(meta_txt, encoding="utf-8")
+
+    clip_paths = []
+    for idx, sc in enumerate(scenes, start=1):
+        img = SCENES_DIR / f"scene_{idx}.jpg"
+        aud = SCENES_DIR / f"scene_{idx}.mp3"
+        clip = SCENES_DIR / f"clip_{idx}.mp4"
+        narration = sc.get("narration_bn", "").strip()
+        img_prompt = sc.get("image_prompt_en", "cinematic moody night story scene").strip()
+
+        print(f"[Scene {idx}/{len(scenes)}] Downloading image...")
+        if not download_image(img_prompt, img, seed=100 + idx * 17):
+            make_fallback_image(img, idx)
+
+        print(f"[Scene {idx}/{len(scenes)}] Generating Bangladeshi female voice ({VOICE})...")
+        make_tts(narration, aud)
+        dur = get_duration(aud) + 0.4
+
+        print(f"[Scene {idx}/{len(scenes)}] Rendering clip ({dur:.1f}s)...")
+        render_scene(img, aud, clip, dur)
+        clip_paths.append(clip)
+
+    concat_list = SCENES_DIR / "concat.txt"
+    concat_list.write_text("\n".join(f"file '{p.name}'" for p in clip_paths), encoding="utf-8")
+
+    final_mp4 = OUT_DIR / "final_video.mp4"
+    subprocess.run(
+        [
+            "ffmpeg", "-y",
+            "-f", "concat", "-safe", "0",
+            "-i", str(concat_list),
+            "-c", "copy",
+            str(final_mp4),
+        ],
+        check=True,
+    )
+    print(f"DONE! Video created: {final_mp4} ({final_mp4.stat().st_size // 1024} KB)")
+
+
+if __name__ == "__main__":
+    main()

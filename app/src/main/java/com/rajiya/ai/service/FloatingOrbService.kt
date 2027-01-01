@@ -213,7 +213,7 @@ class FloatingOrbService : Service() {
                 (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("পাঠা") || lowRaw.contains("কথা বল") || lowRaw.contains("খবর") || lowRaw.contains("কলটা") || lowRaw.contains("আস") || activeVoiceAgent != "editor") -> "editor"
             (lowRaw.contains("গল্পকার") || lowRaw.contains("রাইটার") || lowRaw.contains("writer")) &&
                 (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("পাঠা") || lowRaw.contains("কথা বল") || lowRaw.contains("খবর") || lowRaw.contains("কলটা") || lowRaw.contains("আস") || activeVoiceAgent != "writer") -> "writer"
-            (lowRaw.contains("অ্যানালিস্ট") || lowRaw.contains("analyst") || (lowRaw.contains("ইউটিউব") && (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("খবর") || lowRaw.contains("এজেন্ট") || lowRaw.contains("agent") || lowRaw.contains("কল") || lowRaw.contains("কথা")))) -> "youtube"
+            (lowRaw.contains("অ্যানালিস্ট") || lowRaw.contains("analyst") || (lowRaw.contains("ইউটিউব") && (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("খবর") || lowRaw.contains("এজেন্ট")))) -> "youtube"
             (lowRaw.contains("রোজি") || lowRaw.contains("rosie")) &&
                 (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("পাঠা") || lowRaw.contains("কথা বল") || lowRaw.contains("খবর") || lowRaw.contains("কলটা") || lowRaw.contains("আস") || activeVoiceAgent != "rosie") -> "rosie"
             (lowRaw.contains("রাজি") || lowRaw.contains("rajiya")) && (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("ফিরে")) -> "rajiya"
