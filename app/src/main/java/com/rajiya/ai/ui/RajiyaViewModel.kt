@@ -38,8 +38,8 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
 
     private val voiceOut = VoiceOutputManager(app) { speaking ->
         _state.update { it.copy(isSpeaking = speaking) }
-        if (!speaking && continuousVoice && !_state.value.isThinking && !_state.value.isListening) {
-            scheduleNextListen(450L)
+        if (!speaking) {
+            continuousVoice = false
         }
     }
 
@@ -53,12 +53,8 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
         },
         onError = { msg, retryable ->
             _state.update { it.copy(isListening = false) }
-            if (continuousVoice && retryable && !_state.value.isSpeaking && !_state.value.isThinking) {
-                scheduleNextListen(600L)
-            } else {
-                continuousVoice = false
-                addMessage(Sender.SYSTEM, msg)
-            }
+            continuousVoice = false
+            addMessage(Sender.SYSTEM, msg)
         },
         onStopped = { _state.update { it.copy(isListening = false, micLevel = 0f) } }
     )
@@ -205,7 +201,7 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
         val asksScreen = low.contains("স্ক্রিন") || low.contains("স্কিন") || low.contains("screen") ||
             low.contains("কী দেখা") || low.contains("কি দেখা") || low.contains("কী আছে") ||
             low.contains("কি আছে") || low.contains("পড়ে দাও") || low.contains("পড়ে দাও") ||
-            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখ") || low.contains("ডিসপ্লে") || low.contains("display") || low.contains("পড়") || low.contains("পড়") || low.contains("লেখা") || low.contains("মেসেজ") || low.contains("সামনে") || low.contains("ভুল") || low.contains("সাজেশন") || low.contains("টিপস") || low.contains("পরামর্শ") || low.contains("চেক") || low.contains("থাম্বনেইল") || low.contains("টাইটেল") || low.contains("চ্যানেল")
+            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখ") || low.contains("ডিসপ্লে") || low.contains("display") || low.contains("পড়") || low.contains("পড়") || low.contains("লেখা") || low.contains("মেসেজ") || low.contains("সামনে") || low.contains("ভুল") || low.contains("সাজেশন") || low.contains("টিপস") || low.contains("পরামর্শ") || low.contains("চেক") || low.contains("থাম্বনেইল") || low.contains("টাইটেল") || low.contains("চ্যানেল") || low.contains("ভাইরাল") || low.contains("viral") || low.contains("ট্রেন্ড") || low.contains("trend") || low.contains("নাটক") || low.contains("এনালাইস") || low.contains("অ্যানালাইজ")
         val asksBack = low == "ব্যাক" || low.contains("পিছনে যাও") || low == "back"
         val asksHome = low.contains("হোমে যাও") || low == "go home"
         val asksDown = low.contains("নিচে স্ক্রল") || low.contains("scroll down")
@@ -244,7 +240,7 @@ class RajiyaViewModel(app: Application) : AndroidViewModel(app) {
                                 _state.value.apiKey,
                                 _state.value.selectedModel,
                                 bmp,
-                                "এই ফোনের স্ক্রিনশটে কী আছে সম্পূর্ণ স্পষ্ট বাংলায় পড়ে শোনাও ও কোনো ভুল থাকলে তার সাজেশন দাও, কোনো লাইন বাদ দেবে না। ব্যবহারকারীর প্রশ্ন: $text"
+                                "এই ফোনের স্ক্রিনশটে কী আছে সম্পূর্ণ স্পষ্ট বাংলায় পড়ে শোনাও ও কোনো ভুল থাকলে তার সাজেশন দাও এবং ইউটিউব স্ক্রিন হলে কোন ভিডিও বা কোন ধরনের নাটক/কনটেন্ট ভাইরাল যাচ্ছে তার বিশ্লেষণ ও পরামর্শ দাও, কোনো লাইন বাদ দেবে না। ব্যবহারকারীর প্রশ্ন: $text"
                             )
                         } else {
                             gemini.sendMessage(

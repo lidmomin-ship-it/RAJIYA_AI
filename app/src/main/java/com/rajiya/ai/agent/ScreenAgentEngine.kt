@@ -10,8 +10,8 @@ class ScreenAgentEngine(private val gemini: GeminiClient) {
         val low = text.lowercase()
         val keywords = listOf(
             "চাপ দাও", "চাপো", "ক্লিক", "ট্যাপ", "click", "tap", "press",
-            "লিখে দাও", "লিখে", "লিখ", "লেখো", "টাইপ", "type", "পাঠাও", "পাঠিয়ে", "পাঠিয়ে", "মেসেজ দাও", "মেসেজ করো", "সেন্ড", "send", "কল দাও", "কল দেও", "কল করো", "ফোন দাও", "ফোন দেও", "ফোন করো", "ডায়াল", "সার্চ", "search",
-            "স্ক্রল", "scroll", "চালাও", "play", "বন্ধ করো", "খুলে দাও"
+            "লিখে দাও", "লিখে", "লিখ", "লেখো", "টাইপ", "type", "পাঠাও", "পাঠিয়ে", "পাঠিয়ে", "মেসেজ দাও", "মেসেজ করো", "সেন্ড", "send", "কল দাও", "কল দেও", "কল করো", "ফোন দাও", "ফোন দেও", "ফোন করো", "ডায়াল", "আপলোড", "upload", "গ্যালারি", "gallery", "টাইটেল", "title", "ডেসক্রিপশন", "description", "ক্যাপশন", "caption", "পিঁপড়া", "পিঁপড়া", "pipratube", "ফেসবুক", "facebook", "হ্যাশট্যাগ", "hashtag", "কমেন্ট", "comment", "রিপ্লাই", "reply", "পোস্ট", "post", "বায়ো", "bio", "টিকটক", "tiktok", "ইনস্টাগ্রাম", "instagram", "সার্চ", "search",
+            "স্ক্রল", "scroll", "চালাও", "চালু কর", "চালু করো", "ওপেন কর", "ওপেন করো", "প্লে কর", "প্লে করো", "বাজাও", "ভিডিওটা", "play", "বন্ধ করো", "খুলে দাও"
         )
         return keywords.any { low.contains(it) }
     }
@@ -42,6 +42,9 @@ class ScreenAgentEngine(private val gemini: GeminiClient) {
             val prompt = buildString {
                 appendLine("You control an Android phone screen via Accessibility.")
                 appendLine("User goal: $userGoal")
+                appendLine("Social Media Manager Rule: Act as an expert Bangladeshi Social Media Manager for YouTube, Facebook, PipraTube (পিঁপড়া টিউব), TikTok, and Instagram. Help reply warmly to comments, write catchy Bengali/Banglish captions, trending hashtags, hooks, bios, and video descriptions matching the visible post or video.")
+                appendLine("Smart Video Upload Rule: If the user asks to upload a video to YouTube, Facebook, or PipraTube (পিঁপড়া টিউব), navigate to the Create/Upload (+) button, open Gallery/Videos, select the matching video if clear, and when Title/Description/Caption fields appear, generate smart, catchy, SEO-friendly Bengali/Banglish title and description matching the video topic or visible thumbnail/filename and type them into those fields.")
+                appendLine("Visibility Rule: On YouTube, ALWAYS set video visibility to Unlisted (আনলিস্টেড) before uploading — NEVER select Public on YouTube. On Facebook, PipraTube (পিঁপড়া টিউব), and other platforms, Public is allowed because the user will review later. Still stop right before clicking the final Publish/Post/Upload button and ask the user once in Bangla to confirm.")
                 appendLine("Step: $step/$maxSteps")
                 if (history.isNotEmpty()) appendLine("Previous steps: $history")
                 appendLine("Visible interactive nodes:")

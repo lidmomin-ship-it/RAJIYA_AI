@@ -30,6 +30,7 @@ import com.rajiya.ai.agent.CommandParser
 import com.rajiya.ai.agent.ParsedCommand
 import com.rajiya.ai.agent.RajiyaAccessibilityService
 import com.rajiya.ai.agent.ScreenAgentEngine
+import com.rajiya.ai.agent.StudioPipeline
 import com.rajiya.ai.data.GeminiClient
 import com.rajiya.ai.data.SecureKeyStore
 import com.rajiya.ai.voice.VoiceInputManager
@@ -63,6 +64,7 @@ class FloatingOrbService : Service() {
     private lateinit var keyStore: SecureKeyStore
     private lateinit var gemini: GeminiClient
     private lateinit var screenAgent: ScreenAgentEngine
+    private lateinit var studioPipeline: StudioPipeline
     private lateinit var executor: ActionExecutor
     private lateinit var voiceOut: VoiceOutputManager
     private lateinit var voiceIn: VoiceInputManager
@@ -71,6 +73,7 @@ class FloatingOrbService : Service() {
     @Volatile private var isListening = false
     @Volatile private var isSpeaking = false
     @Volatile private var isThinking = false
+    @Volatile private var activeVoiceAgent: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -79,13 +82,15 @@ class FloatingOrbService : Service() {
         keyStore = SecureKeyStore(this)
         gemini = GeminiClient()
         screenAgent = ScreenAgentEngine(gemini)
+        studioPipeline = StudioPipeline(gemini)
         executor = ActionExecutor(this)
 
         voiceOut = VoiceOutputManager(this) { speaking ->
             isSpeaking = speaking
             updateBubbleColor()
-            if (!speaking && continuousMode && !isThinking && !isListening) {
-                scheduleNextListen(450L)
+            if (!speaking) {
+                continuousMode = false
+                updateBubbleColor()
             }
         }
 
@@ -103,12 +108,8 @@ class FloatingOrbService : Service() {
             onError = { _, retryable ->
                 isListening = false
                 updateBubbleColor()
-                if (continuousMode && retryable && !isSpeaking && !isThinking) {
-                    scheduleNextListen(600L)
-                } else if (!retryable) {
-                    continuousMode = false
-                    updateBubbleColor()
-                }
+                continuousMode = false
+                updateBubbleColor()
             },
             onStopped = {
                 isListening = false
@@ -187,7 +188,60 @@ class FloatingOrbService : Service() {
     }
 
     private fun handleBubbleVoiceInput(text: String) {
-        val low = text.lowercase().trim()
+        val lowRaw = text.lowercase().trim()
+        // Instant voice disconnect / shutdown command (works anytime)
+        val asksShutdown = lowRaw.contains("তুমি অফ হও") || lowRaw.contains("অফ হও") ||
+            lowRaw.contains("বন্ধ হও") || lowRaw.contains("কেটে যাও") ||
+            lowRaw.contains("ডিসকানেক্ট") || lowRaw.contains("বিদায়") ||
+            lowRaw == "stop" || lowRaw == "exit" || lowRaw == "close"
+        if (asksShutdown) {
+            continuousMode = false
+            activeVoiceAgent = null
+            isListening = false
+            isThinking = false
+            voiceIn.stop()
+            voiceOut.stop()
+            stopSelf()
+            return
+        }
+        // Wake-word filter: respond ONLY when user calls "রাজিয়া" (stays quiet otherwise)
+        val wakeWords = listOf("রাজিয়া", "রাজিয়া", "রাযিয়া", "রাযিয়া", "রায়িয়া", "rajiya", "raziya", "রাজি", "রোজি", "rosie", "এডিটর", "editor", "গল্পকার", "writer", "অ্যানালিস্ট", "analyst")
+        val matchedWake = wakeWords.firstOrNull { lowRaw.contains(it) }
+        // Voice Agent Handoff — transfer the call directly to another agent by voice!
+        val handoff = when {
+            (lowRaw.contains("এডিটর") || lowRaw.contains("editor")) &&
+                (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("পাঠা") || lowRaw.contains("কথা বল") || lowRaw.contains("খবর") || lowRaw.contains("কলটা") || lowRaw.contains("আস") || activeVoiceAgent != "editor") -> "editor"
+            (lowRaw.contains("গল্পকার") || lowRaw.contains("রাইটার") || lowRaw.contains("writer")) &&
+                (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("পাঠা") || lowRaw.contains("কথা বল") || lowRaw.contains("খবর") || lowRaw.contains("কলটা") || lowRaw.contains("আস") || activeVoiceAgent != "writer") -> "writer"
+            (lowRaw.contains("অ্যানালিস্ট") || lowRaw.contains("analyst") || (lowRaw.contains("ইউটিউব") && (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("খবর") || lowRaw.contains("এজেন্ট")))) -> "youtube"
+            (lowRaw.contains("রোজি") || lowRaw.contains("rosie")) &&
+                (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("পাঠা") || lowRaw.contains("কথা বল") || lowRaw.contains("খবর") || lowRaw.contains("কলটা") || lowRaw.contains("আস") || activeVoiceAgent != "rosie") -> "rosie"
+            (lowRaw.contains("রাজি") || lowRaw.contains("rajiya")) && (lowRaw.contains("দাও") || lowRaw.contains("ডাক") || lowRaw.contains("ফিরে")) -> "rajiya"
+            else -> null
+        }
+        if (handoff != null) {
+            if (handoff == "rajiya") {
+                activeVoiceAgent = null
+                speakFromBubble("হ্যাঁ স্যার, আমি রাজিয়া ফিরে এসেছি! বলুন কী করতে হবে?")
+                return
+            }
+            activeVoiceAgent = handoff
+            val greeting = when (handoff) {
+                "youtube" -> "হ্যাঁ স্যার, আমি ইউটিউব অ্যানালিস্ট এসেছি! কী বিশ্লেষণ করতে হবে বলুন?"
+                "writer" -> "হ্যাঁ স্যার, আমি গল্পকার এসেছি! কী গল্প বা নাটক লিখবো বলুন?"
+                "editor" -> "হ্যাঁ স্যার, আমি এডিটর এসেছি! কী এডিট বা টাইটেল সাজাতে হবে বলুন?"
+                "rosie" -> "হ্যাঁ স্যার, আমি রোজি এসেছি! কোন ভিডিও আপলোড করতে হবে বলুন?"
+                else -> "হ্যাঁ স্যার, এসেছি!"
+            }
+            speakFromBubble(greeting)
+            return
+        }
+
+        if (matchedWake == null && activeVoiceAgent == null) {
+            return
+        }
+        val cleanedText = if (matchedWake != null) text.replace(Regex(matchedWake, RegexOption.IGNORE_CASE), "").trim().ifBlank { text } else text.trim()
+        val low = cleanedText.lowercase().trim()
         if (low == "থামো" || low == "চুপ করো" || low == "stop" || low == "বন্ধ করো") {
             continuousMode = false
             updateBubbleColor()
@@ -196,17 +250,17 @@ class FloatingOrbService : Service() {
         }
 
         // Screen-reading & Accessibility commands (reads the actual app BEHIND the bubble!)
-        val asksScreen = low.contains("স্ক্রিন") || low.contains("স্কিন") || low.contains("screen") ||
+        val asksScreen = low.contains("স্ক্রিন") || low.contains("স্কিন") || low.contains("স্ক্যান") || low.contains("screen") ||
             low.contains("কী দেখা") || low.contains("কি দেখা") || low.contains("কী আছে") ||
             low.contains("কি আছে") || low.contains("পড়ে দাও") || low.contains("পড়ে দাও") ||
-            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখ") || low.contains("ডিসপ্লে") || low.contains("display") || low.contains("পড়") || low.contains("পড়") || low.contains("লেখা") || low.contains("মেসেজ") || low.contains("সামনে") || low.contains("ভুল") || low.contains("সাজেশন") || low.contains("টিপস") || low.contains("পরামর্শ") || low.contains("চেক") || low.contains("থাম্বনেইল") || low.contains("টাইটেল") || low.contains("চ্যানেল")
-        val asksBack = low == "ব্যাক" || low.contains("পিছনে যাও") || low == "back"
-        val asksHome = low.contains("হোমে যাও") || low == "go home"
-        val asksDown = low.contains("নিচে স্ক্রল") || low.contains("scroll down")
-        val asksUp = low.contains("উপরে স্ক্রল") || low.contains("scroll up")
+            low.contains("এটা কী") || low.contains("এটা কি") || low.contains("দেখ") || low.contains("ডিসপ্লে") || low.contains("display") || low.contains("পড়") || low.contains("পড়") || low.contains("লেখা") || low.contains("মেসেজ") || low.contains("সামনে") || low.contains("ভুল") || low.contains("সাজেশন") || low.contains("টিপস") || low.contains("পরামর্শ") || low.contains("চেক") || low.contains("থাম্বনেইল") || low.contains("টাইটেল") || low.contains("চ্যানেল") || low.contains("ভাইরাল") || low.contains("viral") || low.contains("ট্রেন্ড") || low.contains("trend") || low.contains("নাটক") || low.contains("এনালাইস") || low.contains("অ্যানালাইজ") || low.contains("সোশ্যাল") || low.contains("ম্যানেজার") || low.contains("পোস্ট") || low.contains("কমেন্ট") || low.contains("হ্যাশট্যাগ") || low.contains("অডিয়েন্স") || low.contains("ভিউ") || low.contains("গ্রো")
+        val asksBack = low.contains("ব্যাক") || low.contains("পিছনে") || low.contains("ফিরে যাও") || low == "back"
+        val asksHome = low.contains("হোম") || low.contains("go home") || low.contains("home page")
+        val asksDown = !low.contains("উপরে") && (low.contains("স্ক্রল") || low.contains("স্কুল") || low.contains("স্কোল") || low.contains("মিসকল") || low.contains("নিচে যা") || low.contains("scroll"))
+        val asksUp = low.contains("উপরে") && (low.contains("স্ক্রল") || low.contains("স্কুল") || low.contains("স্কোল") || low.contains("মিসকল") || low.contains("যা") || low.contains("up"))
         val asksClick = low.startsWith("ক্লিক ") || low.startsWith("ট্যাপ ") || low.startsWith("click ")
 
-        if (!screenAgent.isActionRequest(text) && (asksScreen || asksBack || asksHome || asksDown || asksUp || asksClick)) {
+        if (asksBack || asksHome || asksDown || asksUp || asksClick || (asksScreen && !screenAgent.isActionRequest(cleanedText))) {
             val acc = RajiyaAccessibilityService.instance
             if (acc == null) {
                 speakFromBubble("আগে সেটিংসে গিয়ে রাজিয়া এআই স্ক্রিন অ্যাসিস্ট্যান্ট চালু করে দাও।")
@@ -238,7 +292,7 @@ class FloatingOrbService : Service() {
                             val res = if (bmp != null) {
                                 gemini.sendImageMessage(
                                     key, model, bmp,
-                                    "এই ফোনের স্ক্রিনশটে কী আছে সম্পূর্ণ স্পষ্ট বাংলায় পড়ে শোনাও ও কোনো ভুল থাকলে তার সাজেশন দাও, কোনো লাইন বাদ দেবে না। প্রশ্ন: $text"
+                                    "এই ফোনের স্ক্রিনশটে কী আছে সম্পূর্ণ স্পষ্ট বাংলায় পড়ে শোনাও ও কোনো ভুল থাকলে তার সাজেশন দাও এবং ইউটিউব স্ক্রিন হলে কোন ভিডিও বা কোন ধরনের নাটক/কনটেন্ট ভাইরাল যাচ্ছে তার বিশ্লেষণ ও পরামর্শ দাও, কোনো লাইন বাদ দেবে না। প্রশ্ন: $text"
                                 )
                             } else {
                                 gemini.sendMessage(
@@ -260,7 +314,7 @@ class FloatingOrbService : Service() {
         }
 
         // Local Android intent commands (open app, alarm, YouTube, etc.)
-        val parsed = CommandParser.parse(text)
+        val parsed = CommandParser.parse(cleanedText)
         if (parsed !is ParsedCommand.AskGemini) {
             when (val res = executor.execute(parsed)) {
                 is ActionExecutor.ExecResult.Done -> speakFromBubble(res.replyBn)
@@ -272,14 +326,31 @@ class FloatingOrbService : Service() {
             return
         }
 
+        // 4-Agent Content Studio Pipeline (Analyst -> Story Writer -> Editor -> Rosie Uploader)
+        if (studioPipeline.isStudioRequest(cleanedText)) {
+            val key = keyStore.getApiKey()
+            val model = keyStore.getModel()
+            val screenCtx = RajiyaAccessibilityService.instance?.readVisibleScreenText().orEmpty()
+            isThinking = true
+            updateBubbleColor()
+            speakFromBubble("চার এজেন্ট স্টুডিও চালু করছি—অ্যানালিস্ট, গল্পকার, এডিটর ও রোজি কাজ শুরু করেছে।")
+            serviceScope.launch {
+                val result = studioPipeline.runPipeline(key, model, cleanedText, screenCtx)
+                isThinking = false
+                updateBubbleColor()
+                speakFromBubble(result)
+            }
+            return
+        }
+
         // Multi-step AI Accessibility Agent (tap/type/scroll/play/search inside any non-sensitive app!)
-        if (screenAgent.isActionRequest(text)) {
+        if (screenAgent.isActionRequest(cleanedText)) {
             val key = keyStore.getApiKey()
             val model = keyStore.getModel()
             isThinking = true
             updateBubbleColor()
             serviceScope.launch {
-                val reply = screenAgent.runGoal(key, model, text, maxSteps = 12)
+                val reply = screenAgent.runGoal(key, model, cleanedText, maxSteps = 12)
                 isThinking = false
                 updateBubbleColor()
                 speakFromBubble(reply)

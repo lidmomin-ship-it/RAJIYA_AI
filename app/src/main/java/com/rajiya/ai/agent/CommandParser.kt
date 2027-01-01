@@ -20,12 +20,17 @@ object CommandParser {
         val t = raw.trim()
         val low = t.lowercase()
 
-        // YouTube
+        // YouTube — only search when explicitly asked to search/play; otherwise just open YouTube!
         if (low.contains("ইউটিউব") || low.contains("youtube")) {
-            val query = t
-                .replace(Regex("(?i)(ইউটিউবে|ইউটিউব|youtube|ওপেন করো|খোলো|সার্চ করো|search|open|play|চালু করো)"), "")
-                .trim()
-                .ifBlank { null }
+            val wantsSearch = low.contains("সার্চ") || low.contains("search") || low.contains("খোঁজো") ||
+                low.contains("খুঁজ") || low.contains("বাজাও") || low.contains("চালাও") || low.contains("play")
+            val query = if (wantsSearch) {
+                t.replace(Regex("(?i)(ইউটিউবে|ইউটিউব|youtube|ওপেন করো|ওপেন কর|খোলো|ঢোকো|ঢোকা|যাও|প্রবেশ করো|সার্চ করো|সার্চ কর|সার্চ|খোঁজো|খুঁজো|search|open|play|চালু করো|চালু কর|বাজাও|চালাও)"), "")
+                    .trim()
+                    .ifBlank { null }
+            } else {
+                null
+            }
             return ParsedCommand.OpenYouTube(query)
         }
 

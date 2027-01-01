@@ -2,6 +2,7 @@ package com.rajiya.ai.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,6 +76,23 @@ fun HomeScreen(
     onCancelAction: () -> Unit
 ) {
     val listState = rememberLazyListState()
+    var activeAgent by remember { mutableStateOf<String?>(null) }
+    val sendWithAgent: () -> Unit = {
+        val current = state.inputText.trim()
+        if (current.isNotBlank() && activeAgent != null) {
+            val prefix = when (activeAgent) {
+                "youtube" -> "[এজেন্ট ১: ইউটিউব অ্যানালিস্ট হিসেবে উত্তর দাও] "
+                "writer" -> "[এজেন্ট ২: গল্পকার/স্টোরি রাইটার হিসেবে উত্তর দাও] "
+                "editor" -> "[এজেন্ট ৩: এডিটর (টাইটেল, ডেসক্রিপশন, হ্যাশট্যাগ ও থাম্বনেইল) হিসেবে উত্তর দাও] "
+                "rosie" -> "[এজেন্ট ৪: রোজি (YouTube Unlisted, Facebook/PipraTube Public আপলোডার) হিসেবে উত্তর দাও] "
+                else -> ""
+            }
+            if (prefix.isNotEmpty() && !current.startsWith("[এজেন্ট")) {
+                onInputChange(prefix + current)
+            }
+        }
+        onSend()
+    }
     LaunchedEffect(state.messages.size) {
         if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.lastIndex)
     }
@@ -138,6 +160,90 @@ fun HomeScreen(
             active = state.isListening || state.isSpeaking,
             micLevel = state.micLevel
         )
+
+        Spacer(Modifier.height(8.dp))
+
+        // 4 Robotic AI Agents Grid (2x2)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AgentRobotCard(
+                emoji = "📊",
+                title = "ইউটিউব",
+                role = "অ্যানালিস্ট এজেন্ট",
+                accent = CyanGlow,
+                selected = activeAgent == "youtube",
+                modifier = Modifier.weight(1f),
+                onClick = { activeAgent = if (activeAgent == "youtube") null else "youtube" }
+            )
+            AgentRobotCard(
+                emoji = "✍️",
+                title = "গল্পকার",
+                role = "স্টোরি রাইটার এজেন্ট",
+                accent = Color(0xFFB388FF),
+                selected = activeAgent == "writer",
+                modifier = Modifier.weight(1f),
+                onClick = { activeAgent = if (activeAgent == "writer") null else "writer" }
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AgentRobotCard(
+                emoji = "✂️",
+                title = "এডিটর",
+                role = "এডিটিং ও টাইটেল এজেন্ট",
+                accent = BlueGlow,
+                selected = activeAgent == "editor",
+                modifier = Modifier.weight(1f),
+                onClick = { activeAgent = if (activeAgent == "editor") null else "editor" }
+            )
+            AgentRobotCard(
+                emoji = "🚀",
+                title = "রোজি",
+                role = "আপলোডার এজেন্ট",
+                accent = OkGreen,
+                selected = activeAgent == "rosie",
+                modifier = Modifier.weight(1f),
+                onClick = { activeAgent = if (activeAgent == "rosie") null else "rosie" }
+            )
+        }
+        if (activeAgent != null) {
+            val activeLabel = when (activeAgent) {
+                "youtube" -> "📊 ইউটিউব অ্যানালিস্ট"
+                "writer" -> "✍️ গল্পকার এজেন্ট"
+                "editor" -> "✂️ এডিটর এজেন্ট"
+                "rosie" -> "🚀 রোজি (আপলোডার)"
+                else -> ""
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(CyanGlow.copy(alpha = 0.14f))
+                    .border(1.dp, CyanGlow.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "সক্রিয়: $activeLabel — সরাসরি কথা বলো বা লেখো",
+                    color = SoftText,
+                    fontSize = 11.sp
+                )
+                Text(
+                    text = "✕",
+                    color = CyanGlow,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { activeAgent = null }
+                )
+            }
+        }
 
         Spacer(Modifier.height(10.dp))
 
@@ -225,7 +331,7 @@ fun HomeScreen(
                 )
             }
             IconButton(
-                onClick = onSend,
+                onClick = sendWithAgent,
                 modifier = Modifier
                     .size(44.dp)
                     .clip(CircleShape)
@@ -253,5 +359,54 @@ fun HomeScreen(
                 }
             }
         )
+    }
+}
+
+
+@Composable
+private fun AgentRobotCard(
+    emoji: String,
+    title: String,
+    role: String,
+    accent: Color,
+    selected: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) accent.copy(alpha = 0.22f) else CardNavy)
+            .border(if (selected) 2.dp else 1.dp, accent.copy(alpha = if (selected) 1f else 0.55f), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(accent.copy(alpha = 0.16f))
+                .border(1.dp, accent.copy(alpha = 0.7f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(text = emoji, fontSize = 15.sp)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column {
+            Text(
+                text = title,
+                color = SoftText,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1
+            )
+            Text(
+                text = role,
+                color = accent.copy(alpha = 0.9f),
+                fontSize = 10.sp,
+                maxLines = 1
+            )
+        }
     }
 }
